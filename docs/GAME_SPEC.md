@@ -10,24 +10,24 @@
 4. 遊戲資料只能透過 `window.Game`（`game/core.js`）讀寫；金幣只能用 `Game.reward(類型, key, once)` 發，數字照 `data/items.js` 的 `REWARDS`
 5. 部件和商品只能從 `window.ITEMS` 讀
 6. 小人一律呼叫 `window.drawAvatar(ctx, avatar, x, y, scale, frame, facing)` 畫，不要自己另外畫
-7. **每個部分只能改自己的檔案**（下表），要改別人的檔案或 `core.js`，先找 PM
+7. **每個部分只能改自己的檔案**（下表），要改別人的檔案或 `core.js`，先找 D
 8. 手機和電腦都要能玩：電腦用方向鍵／WASD，手機用畫面上的方向鍵按鈕
 9. 領到金幣時，畫面右上角金幣數字跳動一下，並顯示 Toast「+30 金幣：交付任務」
 
 ## 1. 檔案分工
 
-| 部分 | 負責人 | 只能改的檔案 |
-|---|---|---|
-| A 小人捏人＋商店 | 開發 1 | `game/avatar.js`、`game/shop.js` |
-| B 進度地圖遊戲 | 開發 2 | `game/map.js` |
-| C 破冰遊戲＋聊天室 | 開發 3 | `game/icebreaker.js`、`game/chat.js` |
-| D 糞 game 小遊戲＋整合 | PM | `game/minigame.js`、`index.html`、`app.js`、`styles.css`、`game/core.js` |
+| 負責人 | 分支 | 做的部分 | 只能改的檔案 |
+|---|---|---|---|
+| A | `dev1-avatar` | 捏小人＋商店 | `game/avatar.js`、`game/shop.js` |
+| B | `dev2-street` | 像素街道（進度、交付、交接、吉祥物） | `game/street.js` |
+| C | `dev3-chat` | 破冰遊戲＋聊天室 | `game/icebreaker.js`、`game/chat.js` |
+| D | `dev4-minigame` | 糞 game＋整合＋測試 | `game/minigame.js`、`index.html`、`app.js`、`styles.css`、`game/core.js` |
 
-`index.html` 載入順序（由 PM 維護）：
-`data/*.js` → `game/core.js` → `game/avatar.js` → `game/shop.js` → `game/map.js` → `game/icebreaker.js` → `game/chat.js` → `game/minigame.js` → `app.js`
+`index.html` 載入順序（由 D 維護）：
+`data/*.js` → `game/core.js` → `game/avatar.js` → `game/shop.js` → `game/street.js` → `game/icebreaker.js` → `game/chat.js` → `game/minigame.js` → `app.js`
 
-每個 `game/*.js` 對外只提供一個掛載函式，由 PM 在 `app.js` 呼叫：
-`window.mountAvatarEditor(el)`、`window.mountShop(el)`、`window.mountMap(el)`、`window.mountIcebreaker(el, members)`、`window.mountChat(el, members)`、`window.mountMinigame(el)`。
+每個 `game/*.js` 對外只提供一個掛載函式，由 D 在 `app.js` 呼叫：
+`window.mountAvatarEditor(el)`、`window.mountShop(el)`、`window.mountStreet(el)`、`window.mountIcebreaker(el, members)`、`window.mountChat(el, members)`、`window.mountMinigame(el)`。
 `el` 是一個空的 `<div>`；`members` 是組員陣列（含 `me`）。
 
 ## 2. 新的使用流程
@@ -42,7 +42,7 @@
 
 ---
 
-## 3. Part A：小人捏人＋商店（開發 1）
+## 3. Part A：小人捏人＋商店（A）
 
 **捏人（`avatar.js`）**
 - 實作 `window.drawAvatar`：16×16 像素的 Q 版小人，大頭（頭佔 8 格高）、身體 6 格、腳 2 格
@@ -52,27 +52,29 @@
   - 上方大預覽（scale 8），小人會原地踏步
   - 下方 5 個分類頁籤，每個分類列出部件格子；沒擁有的顯示鎖頭和價格
   - 「隨機」按鈕、「完成」按鈕；第一次完成發 `finishAvatar` 金幣
-- 測驗結果頁下方加「捏你的小人」按鈕進入（PM 整合）
+- 測驗結果頁下方加「捏你的小人」按鈕進入（D 整合）
 
 **商店（`shop.js`）**
 - `mountShop(el)`：列出所有 price > 0 的商品，顯示像素預覽、價格、「購買」／「已擁有」
 - 買之前預覽：點商品時，上方小人先試穿
 - 金幣不夠時按鈕仍可按，按下顯示「還差 N 金幣」
 
-## 4. Part B：進度地圖遊戲（開發 2）
+## 4. Part B：像素街道（B）
 
-- `mountMap(el)`：一張 2D 俯視像素地圖（建議 20×12 格，每格 16px，依螢幕寬度放大）
-- 地圖分成 4 區，由左到右：**發想森林、設計工坊、開發機房、報告舞台**；目前階段的區域亮起，之後的區域蓋一層半透明灰霧
-- 每一區有兩個互動點：
-  - **📋 待辦看板**：走到旁邊按「互動」（空白鍵或畫面上的 A 按鈕）→ 跳出本階段待辦清單（沿用原本 app.js 的待辦和勾選狀態），勾一個發 `todoChecked` 金幣（每個待辦只發一次）
-  - **📦 任務交付點**：我負責的任務全部待辦勾完才能交付 → 交付動畫（箱子飛上天＋星星）→ 發 `taskDelivered` 金幣（每個任務只發一次）
-- 本階段所有任務都交付後，區域出口的門打開，走過去觸發「階段交接」→ 發 `stageHandoff` 金幣，下一區霧散開
-- 組員 NPC：其他組員的小人在自己負責的區域來回走動，頭上顯示名字；走近按互動顯示一句話（取 `ROLE_REMINDERS` 的提醒或「我在做{任務}」）
-- 卡關求助：地圖右上角「求救」按鈕 → 跳出原本的「沒問題／有點卡／需要幫忙」
-- 地圖上放一台 **🕹️ 遊戲機**（D 的小遊戲入口）和一間 **🏪 商店**（A 的商店入口）
-- 小人位置存在 `Game.get().pos`
+`game/street.js` 已經有 Codex 做的第一版，從這版繼續改。完整畫面規則見 `docs/PIXEL_STYLE.md` 第 1、2、4、6、7 節。
 
-## 5. Part C：破冰遊戲＋聊天室（開發 3）
+- `mountStreet(el)`：橫向捲動的像素街道，填滿整個淺色區域；分成 4 段：發想、設計、開發、報告，目前階段以外的路段蓋霧
+- 📜 **任務看板**（起點）：拆任務、依強項認領、智慧建議、分工檢查（沿用 app.js 原本的邏輯）
+- 📋 **待辦看板**（每段一個）：勾我在這階段的待辦，每勾一個得 1 份飼料，並發 `todoChecked` 金幣（每個待辦只發一次）
+- 📦 **交付箱**（每段一個）：我的待辦全部勾完才能交付 → 發光＋星星粒子 → 發 `taskDelivered` 金幣
+- **交接**：這階段任務全部交付 → 接力棒動畫交給下一位負責人的小人 → 鏡頭跟過去 → 霧散開 → 發 `stageHandoff` 金幣 → 對話框「{名字}，換你了！」
+- 🐣 **吉祥物**：在街上走動，靠近按 A 餵飼料；每次交接進化一次（蛋 → 幼年 → 成長期 → 完全體）
+- **組員 NPC**：在自己負責的路段走動，靠近 3 格內才顯示名字牌、不能重疊，靠近按 A 說一句話（`ROLE_REMINDERS`）
+- 右上「求助」按鈕：沒問題／有點卡／需要幫忙
+- 街上放 🕹️ 遊戲機（呼叫 D 的 `mountMinigame`）和 🏪 商店（呼叫 A 的 `mountShop`）的入口；函式不存在時顯示「即將開放」
+- 報告階段交付完 → 全組小人和吉祥物在終點跳舞「專案完成！」
+
+## 5. Part C：破冰遊戲＋聊天室（C）
 
 **破冰遊戲（`icebreaker.js`）**：分組完成後第一次進「冒險」前出現，3 個小關卡，全部完成發 `icebreakerDone`
 1. **自我介紹**：組員的小人依序上台，顯示名字和角色卡
@@ -87,7 +89,7 @@
 - 第一次發言發 `chatFirstMessage`
 - 訊息存在 `Game.get().chat`，最多保留 50 則
 
-## 6. Part D：糞 game 小遊戲＋整合（PM）
+## 6. Part D：糞 game 小遊戲＋整合（D）
 
 **小遊戲（`minigame.js`）**：做成手機廣告那種「看起來很簡單但很好笑」的小遊戲，**畫面和名字都要原創**，不要抄任何現有遊戲的角色或美術
 - 建議題材：**「Deadline 大逃亡」**：組員小人被困在冰凍的教室，玩家拔掉正確的插銷，讓咖啡（暖流）流向組員、讓作業怪物掉進陷阱；選錯就爆笑失敗動畫（小人變冰塊）
@@ -101,7 +103,7 @@
 - 「重設 demo」要一併呼叫 `Game.reset()`
 - 每天整合一次，照第 7 節測試
 
-## 7. 整合測試清單（PM 負責）
+## 7. 整合測試清單（D 負責）
 
 - [ ] 從測驗 → 捏人 → 分組 → 破冰 → 認領 → 地圖，一路走完不會卡住
 - [ ] 在地圖勾待辦、交付任務、交接階段，金幣數字都正確增加，而且重新整理後不會重複發
