@@ -1,4 +1,4 @@
-// ===== 遊戲共用核心（4 個部分共用，只有 D 可以修改這個檔案）=====
+// ===== 遊戲共用核心（4 個部分共用，只有芊禕可以修改這個檔案）=====
 // 所有遊戲資料都透過這裡讀寫，不要自己直接碰 localStorage 的 ga_game。
 (function () {
   const KEY = "ga_game";
@@ -14,7 +14,8 @@
       minigameWinsToday: { date: "", count: 0 },
       icebreakerDone: false,
       chat: [],             // [{ from: "me" | 學生id, text, time }]
-      pos: { x: 0, y: 0 }   // 小人在進度地圖上的位置
+      pos: { x: 0, y: 0 },  // 小人在進度地圖上的位置
+      mascot: { accessory: "pet-none", food: 0 } // 吉祥物：配件、身上的飼料數
     };
   }
 
@@ -52,7 +53,7 @@
 
   // 買商品；金幣不夠或已擁有回傳 false。
   function buy(itemId) {
-    const item = window.ITEMS.find(i => i.id === itemId);
+    const item = window.ITEMS.find(i => i.id === itemId) || ((window.MASCOT || {}).accessories || []).find(i => i.id === itemId);
     if (!item || game.owned.includes(itemId) || game.coins < item.price) return false;
     game.coins -= item.price;
     game.owned.push(itemId);

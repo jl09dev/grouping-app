@@ -32,7 +32,7 @@ window.ITEMS = [
 ];
 
 // 預設造型（新玩家）
-window.DEFAULT_AVATAR = { skin: "skin-1", hair: "hair-short", outfit: "outfit-tee", hat: "hat-none", acc: "acc-none" };
+window.DEFAULT_AVATAR = { skin: "skin-1", hair: "hair-short", hairColor: "brown", outfit: "outfit-tee", outfitColor: "sky", hat: "hat-none", acc: "acc-none" };
 
 // 金幣獎勵規則（所有部分都照這張表發金幣，不要自己訂數字）
 window.REWARDS = {
@@ -43,4 +43,62 @@ window.REWARDS = {
   stageHandoff: 50,     // 完成階段交接
   minigameWin: 15,      // 糞 game 過關（每天最多 3 次）
   chatFirstMessage: 5   // 第一次在聊天室發言
+};
+
+// ===== 換裝規則（v2）=====
+// 1. 每個人的「主要角色」決定一個招牌記號（signature），永遠畫在小人身上、不能拿掉，
+//    用角色代表色畫；就算換了衣服帽子，也看得出他是哪個角色。
+// 2. 髮型、衣服是「款式 × 顏色」：同一張像素圖，用下面的色票換色，不用另外畫。
+// 3. 帽子和招牌記號在同一個位置時，招牌記號要移到帽子上或帽子旁邊，不能被蓋住。
+window.ROLE_LOOKS = {
+  PL:  { color: "#F4C542", mark: "bulb",      markName: "頭上的小燈泡" },
+  ME:  { color: "#6C8EBF", mark: "monocle",   markName: "單邊眼鏡" },
+  SP:  { color: "#7E57C2", mark: "headphone", markName: "耳機" },
+  CO:  { color: "#2E9E8F", mark: "whistle",   markName: "胸前哨子" },
+  RI:  { color: "#E8833A", mark: "scarf",     markName: "圍巾" },
+  TW:  { color: "#E57399", mark: "heartclip", markName: "愛心髮夾" },
+  SH:  { color: "#D64545", mark: "headband",  markName: "頭帶" },
+  IMP: { color: "#8D6E4A", mark: "toolbelt",  markName: "工具腰包" },
+  CF:  { color: "#4CAF6A", mark: "pencil",    markName: "耳後鉛筆" }
+};
+
+// 髮色、衣服顏色的色票（每個顏色：主色、暗色），免費全部可選
+window.HAIR_COLORS = {
+  black:  { name: "黑",   main: "#2B2B2B", dark: "#151515" },
+  brown:  { name: "棕",   main: "#7A4B2A", dark: "#4E2E18" },
+  blonde: { name: "金",   main: "#E3B54A", dark: "#B0852A" },
+  pink:   { name: "粉紅", main: "#F2A6C2", dark: "#C77594" },
+  blue:   { name: "藍",   main: "#6FA8DC", dark: "#3F78AC" },
+  silver: { name: "銀",   main: "#C9CDD2", dark: "#8E949B" }
+};
+window.OUTFIT_COLORS = {
+  sky:   { name: "天空藍", main: "#8EC5EA", dark: "#5A93BA" },
+  lemon: { name: "檸檬黃", main: "#F6DE7A", dark: "#C9AE4A" },
+  mint:  { name: "薄荷綠", main: "#9ED9B5", dark: "#68A982" },
+  peach: { name: "蜜桃粉", main: "#F7B9A6", dark: "#C98672" },
+  lilac: { name: "淡紫",   main: "#C6B3E6", dark: "#957FB8" },
+  cream: { name: "奶油白", main: "#F3EBDD", dark: "#C9BCA6" }
+};
+
+// ===== 小組吉祥物（全組一起養一隻）=====
+// 型態跟著階段進化；顏色依「全組最多的角色類型」自動決定（換色，不用另外畫）；
+// 可以用金幣幫牠買 1 個配件。
+window.MASCOT = {
+  forms: [
+    { id: "egg",   name: "蛋",     stage: "plan" },
+    { id: "baby",  name: "幼年期", stage: "design" },
+    { id: "teen",  name: "成長期", stage: "build" },
+    { id: "adult", name: "完全體", stage: "report" }
+  ],
+  palettes: {
+    think:  { name: "思考系", main: "#B9A6E8", dark: "#7E69B5", belly: "#EFE8FF" },
+    people: { name: "人際系", main: "#F5B3A0", dark: "#C47A66", belly: "#FFF0E8" },
+    action: { name: "行動系", main: "#9ED38C", dark: "#5F9E4E", belly: "#F0FBE8" }
+  },
+  accessories: [
+    { id: "pet-none",   name: "不戴",   price: 0 },
+    { id: "pet-ribbon", name: "蝴蝶結", price: 30 },
+    { id: "pet-cap",    name: "小帽子", price: 40 },
+    { id: "pet-scarf",  name: "小圍巾", price: 40 }
+  ]
 };
