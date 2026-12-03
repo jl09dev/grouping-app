@@ -12,7 +12,7 @@
   function mountStreet(el, api) {
     const game = window.Game;
     el.innerHTML = [
-      '<div class="street-frame"><canvas class="street-world" width="320" height="180" aria-label="分組小鎮街道"></canvas>',
+      '<div class="street-frame"><canvas class="street-world" width="320" height="180" tabindex="0" aria-label="分組小鎮街道"></canvas>',
       '<div class="street-hud"><div class="hud-player"><canvas width="24" height="24" aria-hidden="true"></canvas><div><strong data-player></strong><small>HP <progress aria-label="本週體力" class="hp" max="100"></progress></small><small>SP <progress aria-label="團隊士氣" class="sp" max="100"></progress></small></div></div>',
       '<div class="hud-chapter"><span><i class="coin" aria-hidden="true"></i> <strong data-coins></strong></span><span data-chapter></span></div></div>',
       '<div class="street-message pixel-panel" hidden><canvas width="16" height="16" aria-hidden="true"></canvas><div><strong data-speaker></strong><div data-line></div></div></div>',
@@ -48,7 +48,9 @@
     const held = new Set(), pointers = new Map();
     let panelType = '', animation, last = 0, now = 0, positionSaved = 0;
     let direction = 'down', moving = false, camera = 0;
-    let dialog = null, handoff = null, effect = null, mood = '', lastHint = '';
+    let dialog = null, handoff = null, effect = null, mood = '', lastHint = '', delivering = false, mounted = true;
+    const transitions = new Set();
+    const pendingChecks = new Map();
     const stored = game.get().pos;
     const position = {x:stored.x || 34,y:stored.y || ground};
     const pet = {x:220,y:133,followUntil:0};
@@ -63,6 +65,7 @@
     // 讀取小組進度及對應的路段。
     function chapter() {
       const state = api.state();
+      if(handoff)return Math.max(0,zones.findIndex(zone=>zone.id===handoff.stage));
       return state.stage === null ? zones.length - 1 : Math.max(0,zones.findIndex(z => z.id === state.stage));
     }
 
@@ -169,7 +172,7 @@
 
     // 以目前章節畫出四階段的吉祥物。
     function drawPet(x,y) {
-      const form = chapter(), sway = Math.floor(now/150)%2;
+      const form = handoff ? chapter() : Math.max(0,window.MASCOT.forms.findIndex(form=>form.id===api.state().mascot)), sway = Math.floor(now/150)%2;
       if (form===0) {
         rect(x-4,y-9,8,8,palette.ink); rect(x-3,y-8,6,6,palette.paper);
         rect(x-2,y-7,2,2,palette.gold); rect(x+1,y-5,1,1,palette.wood);
@@ -277,16 +280,25 @@
     }
 
     // 打開面板，任務看板沿用原有的表單。
-    function openPanel(type) {
+    async function openPanel(type) {
       panelType = type;
       overlay.hidden = false;
       held.clear();
+      if(type==='setup'){
+        panel.innerHTML='<h2>任務看板</h2><p role="status">正在讀取任務…</p>';
+        await api.prepare();
+        if(!mounted||panelType!==type)return;
+      }
       refresh();
       panel.scrollTop = 0;
     }
 
     // 更新任務面板和開始冒險的狀態。
     function refresh() {
+      if(!mounted)return;
+      const focused=panel.contains(document.activeElement)?document.activeElement:null;
+      const field=focused&&['draftName','draftStage','draftStep','draftRole','task'].find(key=>focused.dataset[key]!==undefined);
+      const value=field&&focused.dataset[field],selection=focused?.selectionStart;
       hud();
       if (panelType==='todo') renderTodos();
       if (panelType==='help') renderHelp();
@@ -305,6 +317,11 @@
         panel.scrollTop = scroll;
         api.paint();
       }
+      if(field){
+        const next=[...panel.querySelectorAll('input,select,textarea')].find(input=>input.dataset[field]===value);
+        next?.focus({preventScroll:true});
+        if(typeof selection==='number'&&next?.type==='text')next.setSelectionRange(selection,selection);
+      }
     }
 
     // 顯示目前階段的原有待辦及短會提醒。
@@ -313,8 +330,8 @@
       const {goal,deliverable,meeting} = window.STAGE_GUIDES[state.stage];
       panel.innerHTML = `<header class="row"><h2>待辦看板｜${zones[chapter()].name}</h2><button class="btn-ghost" data-street="back">返回</button></header>
         <p>這階段的目標：${api.esc(goal)}</p><p>要交接的成果：${api.esc(deliverable)}</p><p>已完成 ${completed} / ${total}</p>
-        ${groups.map(({task,steps})=>`<div class="section-gap"><h3>${task?api.esc(task.name):'小組協助事項'}</h3>
-          ${steps.map(step=>`<label class="todo"><input type="checkbox" data-street-check="${step.index}" ${step.checked?'checked':''}><span>${api.esc(step.text)}</span></label>`).join('')}</div>`).join('')}
+        ${groups.map(({task,steps})=>`<div class="section-gap"><h3>${api.esc(task.name)}</h3><p>負責人：${api.esc(state.members.find(member=>member.id===state.assignments[task.id])?.name || '未認領')}${task.delivered_at?' · 已交付':''}</p>
+          ${steps.map(step=>`<label class="todo"><input type="checkbox" data-street-check="${step.index}" ${(pendingChecks.has(step.index)?pendingChecks.get(step.index):step.checked)?'checked':''} ${task.delivered_at||pendingChecks.has(step.index)?'disabled':''}><span>${api.esc(step.text)}</span></label>`).join('')}</div>`).join('')}
         <div class="section-gap"><h3>這階段建議的短會</h3><p>${api.esc(meeting)}</p>
         <button class="btn-secondary" data-street="meeting">${state.meetingDone?'已開會 ✓':'已開完會'}</button></div>`;
     }
@@ -333,7 +350,7 @@
     }
 
     // 記錄勾選，首次完成時發飼料及核心定義的金幣。
-    function change(event) {
+    async function change(event) {
       const input = event.target;
       if (input.dataset.streetCheck===undefined || panelType!=='todo') return;
       const index = Number(input.dataset.streetCheck);
@@ -341,8 +358,14 @@
       const entry = guide.groups.find(group=>group.steps.some(step=>step.index===index));
       const step = entry?.steps.find(item=>item.index===index);
       if (!step) return;
-      api.check(index,input.checked);
-      if (input.checked && !step.checked) {
+      const checked=input.checked;
+      pendingChecks.set(index,checked);
+      input.disabled=true;
+      const saved=await api.check(index,checked);
+      pendingChecks.delete(index);
+      if(!mounted)return;
+      if(!saved){renderTodos();return;}
+      if (checked && !step.checked) {
         const stage = api.state().stage;
         const stepIndex = entry.steps.indexOf(step);
         const amount = game.reward('todoChecked',rewardKey(stage+':'+(entry.task?.id || 'helper')+':'+stepIndex),true);
@@ -380,32 +403,29 @@
       api.toast('已餵食・飽足度 '+journey.hunger+' / 100・心情 '+journey.mood+' / 100');
     }
 
-    // 交付本人完成的任務；假組員在同一個交付點交出其成果。
-    function deliver(point) {
-      const state=api.state(), guide=api.guide();
-      if (guide.completed<guide.total) {
-        api.toast('還有 '+(guide.total-guide.completed)+' 個待辦沒完成。');
-        return;
-      }
-      const current=state.tasks.filter(task=>task.stage===state.stage);
-      const next=zones[chapter()+1];
-      const lead=next && state.members.find(m=>m.id===state.assignments[state.tasks.find(t=>t.stage===next.id)?.id]);
-      effect={kind:'delivery',since:now,x:point.x,y:point.y-12};
-      let total=0;
-      for (const task of current) {
-        if (journey.delivered[task.id]) continue;
-        journey.delivered[task.id]=true;
-        if (state.assignments[task.id]==='me') total+=game.reward('taskDelivered',rewardKey(task.id),true);
-      }
-      game.save();
-      if (total) api.toast('+'+total+' 金幣：交付任務');
-      if (current.every(task=>journey.delivered[task.id])) {
-        handoff={since:now,next,lead,fromX:position.x,fromY:position.y,toX:next?(chapter()+1)*zoneWidth+36:chapter()*zoneWidth+266,stage:state.stage};
-        held.clear();
-        pointers.clear();
-      }
+    // 交付資料由 Store 檢查與寫回，動畫不再自行推進共用階段。
+    async function deliver(point) {
+      if(delivering)return;
+      delivering=true;
+      const saved=await api.deliver();
+      delivering=false;
+      if(saved&&mounted)effect={kind:'delivery',since:now,x:point.x,y:point.y-12};
     }
 
+    // 同組每個畫面收到階段變更時都只播放一次接力動畫。
+    function playHandoff(stage,nextStage) {
+      const key=stage+':'+nextStage;
+      if(!mounted||transitions.has(key))return;
+      transitions.add(key);
+      const next=zones.find(zone=>zone.id===nextStage);
+      const state=api.state();
+      const task=state.tasks.find(task=>task.stage===nextStage);
+      const lead=state.members.find(member=>member.id===state.assignments[task?.id]);
+      handoff={since:now,next,lead,fromX:position.x,fromY:position.y,
+        toX:next?zones.indexOf(next)*zoneWidth+36:(zones.length-1)*zoneWidth+266,stage};
+      panelType='';overlay.hidden=true;held.clear();pointers.clear();
+      canvas.setAttribute('aria-label','分組小鎮街道：交接中');
+    }
     // 場景控制從鍵盤或手機按鈕共用入口。
     function interact() {
       if (panelType || handoff) return;
@@ -435,7 +455,7 @@
       const editing = event.target.closest?.('input,select,textarea');
       if (raw==='Escape') { if (panelType) closePanel(); else hideDialog(); return; }
       if (panelType || editing) return;
-      if (dir) { event.preventDefault(); held.add(dir); }
+      if (dir) { event.preventDefault(); held.add(dir); if(!event.repeat)move(16); }
       if ((raw===' ' || raw==='Enter') && !event.repeat && !event.target.closest?.('button,a')) { event.preventDefault(); interact(); }
     }
 
@@ -503,11 +523,11 @@
       const {next,lead,toX,stage}=handoff;
       position.x=toX;position.y=ground;
       handoff=null;
-      api.setStage(next?.id ?? null);
+      canvas.setAttribute('aria-label','分組小鎮街道');
       mood='';
       pet.x=chapter()*zoneWidth+(next?64:257);pet.y=132;
       savePosition();
-      game.reward('stageHandoff',rewardKey(stage),true);
+
       effect={kind:'spark',since:now,x:pet.x,y:pet.y-9};
       if (next) say(lead || {id:'me',name:'你'},(lead?.name || '你')+'，換你了！這階段的目標是：'+window.STAGE_GUIDES[next.id].goal);
       else api.toast('專案完成！');
@@ -627,7 +647,9 @@
     animation=requestAnimationFrame(tick);
     return {
       refresh,
+      playHandoff,
       unmount() {
+        mounted=false;
         savePosition();
         cancelAnimationFrame(animation);
         observer?.disconnect();

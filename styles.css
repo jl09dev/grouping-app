@@ -72,6 +72,8 @@ input[type="checkbox"] { accent-color:var(--wood-dark); }
 .task-top,.task-editor-options { display:flex; gap:var(--s2); align-items:center; }
 .task-top { justify-content:space-between; }
 .task-top h3 { overflow-wrap:anywhere; }
+.task-updated { animation:task-updated 1.2s ease-out; }
+@keyframes task-updated { 0%,45% { outline:3px solid var(--c-text); } 100% { outline:3px solid transparent; } }
 .task-top > button,.effort { flex-shrink:0; }
 .task-editor-options { flex-wrap:wrap; }
 .task-editor fieldset { min-width:0; margin:0; padding:0; border:0; }
