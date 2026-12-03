@@ -30,6 +30,9 @@
     .deadline-game { display: grid; gap: 12px; }
     .deadline-heading h2 { margin: 0; font-size: 20px; }
     .deadline-heading p, .deadline-status { margin: 0; line-height: 1.6; }
+    .deadline-level-select, .deadline-play-area { display: grid; gap: 12px; }
+    .deadline-level-select h3 { margin: 0; font-size: 18px; }
+    .deadline-level-options, .deadline-end-controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
     .deadline-status { min-height: 3.2em; }
     .deadline-board {
       display: block;
@@ -58,11 +61,13 @@
     button:focus-visible, canvas:focus-visible { outline: 3px solid #FFD45C; outline-offset: 2px; }
     button:disabled { color: #6B3F24; cursor: not-allowed; }
     .deadline-retry { width: 100%; }
+    .deadline-end-controls .deadline-retry { width: auto; }
     [hidden] { display: none !important; }
     @media (max-width: 420px) {
       body { padding: 10px; }
       main { padding: 12px; }
       .deadline-controls { grid-template-columns: 1fr; }
+      .deadline-level-options, .deadline-end-controls { grid-template-columns: 1fr; }
     }
   </style>
   <script src="data/items.js"></script>
