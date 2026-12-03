@@ -168,7 +168,16 @@ create policy "todo_checks 全部" on public.todo_checks for all to authenticate
 -- 聊天：只看得到自己組；只能用自己的身分發言
 create policy "messages 讀取" on public.messages for select to authenticated using (group_id in (select public.my_group_ids()));
 create policy "messages 發言" on public.messages for insert to authenticated
-  with check (user_id = auth.uid()::text and group_id in (select public.my_group_ids()));
+  with check (
+    group_id in (select public.my_group_ids())
+    and (
+      user_id = auth.uid()::text
+      -- demo：同組的假同學可以由組員代為發言（自動回話）
+      or (user_id like 'fake-%' and exists (
+        select 1 from public.class_members cm where cm.group_id = messages.group_id and cm.user_id = messages.user_id
+      ))
+    )
+  );
 
 -- 通知：只看得到、改得到自己的；登入的人可以寫通知給別人
 create policy "notifications 讀取" on public.notifications for select to authenticated using (user_id = auth.uid()::text);
