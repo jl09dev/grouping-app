@@ -1,5 +1,6 @@
 (function () {
-  const products = window.ITEMS.filter(item => item.price > 0);
+  const saleSlots = new Set(['hair', 'outfit', 'hat', 'acc']);
+  const products = window.ITEMS.filter(item => item.price > 0 && saleSlots.has(item.slot));
 
   // 掛載商店，讓玩家試穿並購買商品。
   function mountShop(el) {
@@ -37,12 +38,13 @@
 
     // 依目前造型、試穿商品和擁有狀態更新所有商品。
     function refresh() {
-      const {avatar, coins, owned} = game.get();
+      const {coins, owned} = game.get();
+      const avatar = window.memberAvatar('me');
       balance.textContent = coins;
       fitting.textContent = selected ? `試穿 ${selected.name}` : '目前造型';
       preview.fillStyle = '#4B3F72';
       preview.fillRect(0, 0, 320, 180);
-      window.drawAvatar(preview, selected ? {...avatar, [selected.slot]: selected.id} : avatar, 160, 154, 1, 0, 'down', true);
+      window.drawAvatar(preview, selected ? {...avatar, wardrobe: null, [selected.slot]: selected.id} : avatar, 160, 154, 1, 0, 'down', true);
       for (const {item, fit, buy, thumbnail} of rows) {
         const owns = owned.includes(item.id);
         fit.setAttribute('aria-pressed', selected === item);
@@ -50,7 +52,7 @@
         buy.textContent = owns ? '已擁有' : '購買';
         buy.setAttribute('aria-label', `${buy.textContent} ${item.name}`);
         thumbnail.clearRect(0, 0, 40, 40);
-        window.drawAvatar(thumbnail, {...avatar, [item.slot]: item.id}, 20, 36, 2);
+        window.drawAvatar(thumbnail, {...avatar, wardrobe: null, [item.slot]: item.id}, 20, 36, 0.375, 0, 'down', true);
       }
     }
 
@@ -80,8 +82,11 @@
       }
       if (game.buy(item.id)) {
         selected = undefined;
-        game.setAvatar({[item.slot]: item.id});
-        notify(`已換上${item.name}`);
+        if (game.get().avatar.wardrobe) notify(`已購買${item.name}`);
+        else {
+          game.setAvatar({[item.slot]: item.id});
+          notify(`已換上${item.name}`);
+        }
       }
     }
 

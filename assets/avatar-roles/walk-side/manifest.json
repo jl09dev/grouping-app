@@ -1,0 +1,200 @@
+{
+  "width": 128,
+  "height": 128,
+  "feetAnchor": {
+    "x": 64,
+    "y": 112
+  },
+  "frameDurationMs": 150,
+  "roles": {
+    "SH": {
+      "name": "形塑者",
+      "left": {
+        "frames": [
+          "sh/left-01.png",
+          "sh/left-02.png",
+          "sh/left-03.png",
+          "sh/left-04.png"
+        ],
+        "sheet": "sh/left-sheet.png"
+      },
+      "right": {
+        "frames": [
+          "sh/right-01.png",
+          "sh/right-02.png",
+          "sh/right-03.png",
+          "sh/right-04.png"
+        ],
+        "sheet": "sh/right-sheet.png"
+      }
+    },
+    "IMP": {
+      "name": "執行者",
+      "left": {
+        "frames": [
+          "imp/left-01.png",
+          "imp/left-02.png",
+          "imp/left-03.png",
+          "imp/left-04.png"
+        ],
+        "sheet": "imp/left-sheet.png"
+      },
+      "right": {
+        "frames": [
+          "imp/right-01.png",
+          "imp/right-02.png",
+          "imp/right-03.png",
+          "imp/right-04.png"
+        ],
+        "sheet": "imp/right-sheet.png"
+      }
+    },
+    "CF": {
+      "name": "完成者",
+      "left": {
+        "frames": [
+          "cf/left-01.png",
+          "cf/left-02.png",
+          "cf/left-03.png",
+          "cf/left-04.png"
+        ],
+        "sheet": "cf/left-sheet.png"
+      },
+      "right": {
+        "frames": [
+          "cf/right-01.png",
+          "cf/right-02.png",
+          "cf/right-03.png",
+          "cf/right-04.png"
+        ],
+        "sheet": "cf/right-sheet.png"
+      }
+    },
+    "PL": {
+      "name": "創新者",
+      "left": {
+        "frames": [
+          "pl/left-01.png",
+          "pl/left-02.png",
+          "pl/left-03.png",
+          "pl/left-04.png"
+        ],
+        "sheet": "pl/left-sheet.png"
+      },
+      "right": {
+        "frames": [
+          "pl/right-01.png",
+          "pl/right-02.png",
+          "pl/right-03.png",
+          "pl/right-04.png"
+        ],
+        "sheet": "pl/right-sheet.png"
+      }
+    },
+    "ME": {
+      "name": "監察者",
+      "left": {
+        "frames": [
+          "me/left-01.png",
+          "me/left-02.png",
+          "me/left-03.png",
+          "me/left-04.png"
+        ],
+        "sheet": "me/left-sheet.png"
+      },
+      "right": {
+        "frames": [
+          "me/right-01.png",
+          "me/right-02.png",
+          "me/right-03.png",
+          "me/right-04.png"
+        ],
+        "sheet": "me/right-sheet.png"
+      }
+    },
+    "SP": {
+      "name": "專家",
+      "left": {
+        "frames": [
+          "sp/left-01.png",
+          "sp/left-02.png",
+          "sp/left-03.png",
+          "sp/left-04.png"
+        ],
+        "sheet": "sp/left-sheet.png"
+      },
+      "right": {
+        "frames": [
+          "sp/right-01.png",
+          "sp/right-02.png",
+          "sp/right-03.png",
+          "sp/right-04.png"
+        ],
+        "sheet": "sp/right-sheet.png"
+      }
+    },
+    "CO": {
+      "name": "協調者",
+      "left": {
+        "frames": [
+          "co/left-01.png",
+          "co/left-02.png",
+          "co/left-03.png",
+          "co/left-04.png"
+        ],
+        "sheet": "co/left-sheet.png"
+      },
+      "right": {
+        "frames": [
+          "co/right-01.png",
+          "co/right-02.png",
+          "co/right-03.png",
+          "co/right-04.png"
+        ],
+        "sheet": "co/right-sheet.png"
+      }
+    },
+    "TW": {
+      "name": "團隊工作者",
+      "left": {
+        "frames": [
+          "tw/left-01.png",
+          "tw/left-02.png",
+          "tw/left-03.png",
+          "tw/left-04.png"
+        ],
+        "sheet": "tw/left-sheet.png"
+      },
+      "right": {
+        "frames": [
+          "tw/right-01.png",
+          "tw/right-02.png",
+          "tw/right-03.png",
+          "tw/right-04.png"
+        ],
+        "sheet": "tw/right-sheet.png"
+      }
+    },
+    "RI": {
+      "name": "調查者",
+      "left": {
+        "frames": [
+          "ri/left-01.png",
+          "ri/left-02.png",
+          "ri/left-03.png",
+          "ri/left-04.png"
+        ],
+        "sheet": "ri/left-sheet.png"
+      },
+      "right": {
+        "frames": [
+          "ri/right-01.png",
+          "ri/right-02.png",
+          "ri/right-03.png",
+          "ri/right-04.png"
+        ],
+        "sheet": "ri/right-sheet.png"
+      }
+    }
+  }
+}

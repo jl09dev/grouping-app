@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Avatar Asset Editor</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root { color-scheme:light; font: 15px/1.5 system-ui,sans-serif; --line:#d3d6da; --paper:#fff; --ink:#18202a; }
+    * { box-sizing:border-box; }
+    body { margin:auto; max-width:1230px; padding:24px; color:var(--ink); background:#f1f3f5; }
+    h1,h2,p { margin:0 0 12px; }
+    h2 { font-size:18px; }
+    header,.panel { background:var(--paper); border:1px solid var(--line); padding:16px; }
+    header,.layout { margin-bottom:16px; }
+    .layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; align-items:start; }
+    .column { display:grid; gap:16px; min-width:0; }
+    .row { display:flex; flex-wrap:wrap; align-items:end; gap:8px; margin:8px 0; }
+    label { display:grid; gap:4px; min-width:0; }
+    input,select,button { font:inherit; min-height:36px; max-width:100%; }
+    button { padding:4px 10px; cursor:pointer; }
+    button[aria-pressed="true"],.primary { background:var(--ink); color:white; border:1px solid var(--ink); }
+    button:disabled { cursor:default; opacity:.55; }
+    input[type=number] { width:82px; }
+    input[type=checkbox] { min-height:0; }
+    input[type=color] { width:55px; }
+    .check { display:flex; align-items:center; min-height:36px; gap:6px; }
+    .canvas { display:grid; place-items:center; padding:12px; background:#d9dde3; }
+    canvas { width:min(100%, 384px); height:auto; image-rendering:pixelated; background:#fafafa; }
+    #layers { list-style:none; padding:0; margin:0; max-height:300px; overflow:auto; }
+    #layers li { display:flex; align-items:center; gap:8px; padding:4px; border-bottom:1px solid var(--line); }
+    #layers button { flex:1; min-width:0; overflow-wrap:anywhere; text-align:left; }
+    #status { min-height:24px; overflow-wrap:anywhere; }
+    .note { color:#495361; font-size:13px; }
+    @media (max-width:830px) { body { padding:12px; } .layout { grid-template-columns:1fr; } }
+  </style>
+  <script src="editor.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>Avatar Asset Editor</h1>
+    <div class="row">
+      <label>素材包名稱 <input id="pack" value="avatar" maxlength="80"></label>
+      <label>畫布寬 <input id="width" type="number" min="16" max="256" value="128"></label>
+      <label>畫布高 <input id="height" type="number" min="16" max="256" value="128"></label>
+      <label>輸出格式 <select id="format"><option value="both">PNG 與影格表</option><option value="frames">單張 PNG</option><option value="sheet">Sprite Sheet</option></select></label>
+      <button id="save" class="primary" type="button">儲存到專案 assets</button>
+    </div>
+    <p id="status" role="status" aria-live="polite">請先匯入素材。</p>
+  </header>
+  <div class="layout">
+    <div class="column">
+      <section class="panel">
+        <h2>角色預覽</h2>
+        <div class="canvas"><canvas id="preview" aria-label="角色圖層即時預覽" role="img"></canvas></div>
+        <div class="row">
+          <label>方向 <select id="direction"><option value="down">正面</option><option value="left">左側</option><option value="right">右側</option><option value="up">背面</option></select></label>
+          <label>影格 <select id="frame"></select></label>
+          <button id="play" type="button" aria-pressed="false">播放走路</button>
+          <label>間隔（毫秒） <input id="speed" type="number" min="50" max="2000" value="150"></label>
+          <label class="check"><input id="guides" type="checkbox" checked>定位線</label>
+        </div>
+        <p id="coverage" class="note"></p>
+      </section>
+      <section class="panel">
+        <h2>定位點</h2>
+        <div class="row" id="anchors"></div>
+        <button id="reset-anchors" type="button">依畫布套用角色模板</button>
+      </section>
+      <section class="panel">
+        <h2>批次換色</h2>
+        <div class="row">
+          <label>原色 <input id="from" type="color" value="#d64545"></label>
+          <label>新色 <input id="to" type="color" value="#6fa8dc"></label>
+          <label>色差容許值 <input id="color-tolerance" type="number" value="0" min="0" max="255"></label>
+          <button id="recolor" type="button">換色</button>
+          <button id="clear-colors" type="button">清除換色</button>
+        </div>
+        <p class="note">操作會套用到已勾選的圖層與所有影格。</p>
+      </section>
+    </div>
+    <div class="column">
+      <section class="panel">
+        <h2>批次匯入</h2>
+        <label>PNG 或 .piskel <input id="files" type="file" multiple accept=".png,.piskel,image/png"></label>
+        <div class="row">
+          <label>PNG 格式 <select id="png-mode"><option value="single">單張 PNG</option><option value="sheet">Sprite Sheet</option></select></label>
+          <label>欄數 <input id="cols" type="number" value="4" min="1" max="64"></label>
+          <label>列數 <input id="rows" type="number" value="1" min="1" max="64"></label>
+          <button id="import" type="button">匯入檔案</button>
+        </div>
+        <label>影格方向對應（選填） <input id="mapping" placeholder="down,down,left,left"></label>
+        <p class="note">每格可指定 down、left、right、up 或 skip。留空時匯入預覽所選方向，Sprite Sheet 由左到右、由上到下讀取。缺少單側時，可用另一側鏡射預覽及匯出。</p>
+      </section>
+      <section class="panel">
+        <h2>圖層 <small class="note">由底往上</small></h2>
+        <ul id="layers" aria-label="圖層與批次勾選"></ul>
+        <div class="row">
+          <button type="button" id="select-all">全選／取消全選</button>
+          <button type="button" id="up">往上一層</button>
+          <button type="button" id="down">往下一層</button>
+          <button type="button" id="remove">移除目前圖層</button>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>目前圖層設定</h2>
+        <fieldset id="layer-settings" disabled>
+          <div class="row">
+            <label>名稱 <input id="layer-name" maxlength="80"></label>
+            <label>分類 <select id="category"></select></label>
+            <label class="check"><input id="visible" type="checkbox" checked>顯示與合成</label>
+          </div>
+          <div class="row">
+            <label>X <input id="layer-x" type="number" min="-512" max="512"></label>
+            <label>Y <input id="layer-y" type="number" min="-512" max="512"></label>
+            <label>寬度 % <input id="scale-x" type="number" min="1" max="400"></label>
+            <label>高度 % <input id="scale-y" type="number" min="1" max="400"></label>
+            <button type="button" id="align">依分類對齊</button>
+          </div>
+        </fieldset>
+        <div class="row">
+          <label class="check"><input id="auto-background" type="checkbox" checked>從四角判斷背景</label>
+          <label>背景色 <input id="background" type="color" value="#ffffff"></label>
+          <label>背景容許色差 <input id="background-tolerance" type="number" min="0" max="255" value="10"></label>
+          <button type="button" id="remove-bg">自動去背</button>
+          <button type="button" id="restore-bg">還原去背</button>
+        </div>
+        <p class="note">去背只處理與畫面邊緣相連的背景色，保留角色內部的同色細節。背景複雜時可改用指定色。</p>
+      </section>
+    </div>
+  </div>
+</body>
+</html>
