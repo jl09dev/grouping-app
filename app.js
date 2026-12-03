@@ -360,6 +360,7 @@ let closeChat;
 // 只在聊天分頁掛載聊天室，離開時停止動畫。
 function renderChat(tab) {
   const el = document.querySelector('#chat');
+  publishChatPresence(tab);
   if (tab !== 'chat') {
     if (closeChat) closeChat();
     closeChat = null;
@@ -370,9 +371,173 @@ function renderChat(tab) {
     el.innerHTML = empty('分組完成後，就能跟組員聊天','去分組','group','people');
   } else if (!closeChat) {
     el.dataset.groupNumber = state.groups.indexOf(group)+1;
-    closeChat = window.mountChat(el,group);
+    const groupId = flow.member.group_id, user = {...flow.user};
+    const chatMembers = flow.roster.filter(member => member.group_id === groupId).map(member => ({
+      id:member.user_id, name:memberName(member), roles:member.roles,
+      avatarId:member.user_id === user.id ? 'me' : member.user_id
+    }));
+    closeChat = window.mountChat(el,chatMembers,{groupId,user,
+      onMessage:row => notifyChatMessage(row,user), onError:error => toast(error.message)});
+    void markChatRead().catch(showFlowError);
   }
 }
+// ===== 聊天通知與暫時分頁狀態 =====
+const presenceKey = 'ga_chat_presence_'+crypto.randomUUID();
+const presenceRequests = new Map();
+let presenceChannel;
+try { if (window.BroadcastChannel) presenceChannel = new BroadcastChannel('ga_chat_presence'); } catch (_) {}
+let notificationOwner = null, notificationCancel, notificationGeneration = 0;
+let notificationRows = [], notificationsOpen = false, notificationRevision = 0;
+let notificationQueue = Promise.resolve();
+// 取得當下分頁狀態，詢問回覆直接讀畫面而不使用快取。
+function chatPresenceState(tab = activeTab) {
+  return {tab_id:presenceKey,user_id:flow.user?.id || null,group_id:flow.member?.group_id || null,
+    chat:tab === 'chat',updated_at:Date.now()};
+}
+// 本機暫存只記錄分頁狀態，不存訊息或通知；往後可改為後端 presence。
+function publishChatPresence(tab = activeTab) {
+  try {
+    if (!flow.user || !flow.member?.group_id) { localStorage.removeItem(presenceKey); return; }
+    localStorage.setItem(presenceKey,JSON.stringify(chatPresenceState(tab)));
+  } catch (_) {}
+}
+// 任一有效分頁正在看同組聊天，就不另外通知這位使用者。
+function isReadingChat(userId,groupId,snapshots) {
+  return snapshots.some(state => state.user_id === userId && state.group_id === groupId && state.chat && Date.now()-state.updated_at < 20000);
+}
+// 通知前詢問其他分頁，避免剛離開聊天時仍讀到舊狀態。
+async function collectChatPresence() {
+  const requestId = crypto.randomUUID(), responses = new Map();
+  presenceRequests.set(requestId,responses);
+  try {
+    try { presenceChannel?.postMessage({type:'query',requestId}); } catch (_) {}
+    try { localStorage.setItem('ga_chat_query',requestId); } catch (_) {}
+    await new Promise(resolve => setTimeout(resolve,100));
+    const snapshots = new Map();
+    try {
+      for (const key of Object.keys(localStorage).filter(key => key.startsWith('ga_chat_presence_'))) {
+        try { const state = JSON.parse(localStorage.getItem(key)); if (state) snapshots.set(key,state); } catch (_) {}
+      }
+    } catch (_) {}
+    // 直接回覆優先於儲存區快取，包括已登出或已離開的分頁。
+    for (const [key,state] of responses) snapshots.set(key,state);
+    return [...snapshots.values()];
+  } finally { presenceRequests.delete(requestId); }
+}
+// 接收分頁狀態詢問與回覆；不傳送訊息內容。
+if (presenceChannel) presenceChannel.onmessage = function(event) {
+  const data = event.data;
+  try {
+    if (data?.type === 'query') presenceChannel.postMessage({type:'state',requestId:data.requestId,state:chatPresenceState()});
+    else if (data?.type === 'state' && data.state?.tab_id) presenceRequests.get(data.requestId)?.set(data.state.tab_id,data.state);
+  } catch (_) {}
+};
+// 沒有 BroadcastChannel 時，收到詢問便刷新 storage 備案。
+window.addEventListener('storage',function(event) {
+  if (event.storageArea === localStorage && event.key === 'ga_chat_query') publishChatPresence();
+});
+// 發話者替同組其他未在聊天的真人組員寫一筆通知。
+async function notifyChatMessage(message,sender) {
+  const roster = await Store.list('class_members',{group_id:message.group_id});
+  const snapshots = await collectChatPresence();
+  for (const member of roster) {
+    if (member.user_id === sender.id || member.user_id.startsWith('fake-') || isReadingChat(member.user_id,message.group_id,snapshots)) continue;
+    const id = `chat:${message.id}:${member.user_id}`;
+    try {
+      await Store.insert('notifications',{id,user_id:member.user_id,type:'chat',
+        text:sender.display_name+'：'+Array.from(message.text).slice(0,20).join(''),read:false});
+    } catch (error) {
+      if (!await Store.get('notifications',id)) throw error;
+    }
+  }
+}
+// 只重繪鈴鐺和清單，避免影響聊天室的輸入焦點。
+function renderBell() {
+  const unread = notificationRows.filter(row => !row.read).length;
+  const bell = document.querySelector('#notification-bell'), badge = document.querySelector('#notification-count');
+  bell.setAttribute('aria-label',unread ? `通知，${unread} 則未讀` : '通知');
+  bell.setAttribute('aria-expanded',String(notificationsOpen));
+  badge.hidden = unread === 0;
+  badge.textContent = String(unread);
+  document.querySelector('#notifications-panel').hidden = !flow.user || !notificationsOpen;
+  document.querySelector('#notifications-list').innerHTML = notificationRows.length
+    ? notificationRows.map(row => `<button type="button" class="notification-item ${row.read ? '' : 'notification-unread'}" data-notification-id="${esc(row.id)}"><span>${esc(row.text)}</span><time datetime="${esc(row.created_at)}">${esc(new Date(row.created_at).toLocaleString('zh-TW'))}</time></button>`).join('')
+    : '<p>目前沒有通知</p>';
+}
+// 打開聊天時將自己的所有聊天通知標為已讀。
+async function markChatRead() {
+  const owner = flow.user?.id;
+  if (!owner || activeTab !== 'chat' || !flow.member?.group_id) return;
+  const unread = await Store.list('notifications',{user_id:owner,type:'chat',read:false});
+  for (const row of unread) {
+    if (flow.user?.id !== owner || activeTab !== 'chat') return;
+    await Store.update('notifications',row.id,{read:true});
+  }
+}
+// 排隊讀取自己的通知，收到時若已在聊天則立即標為已讀。
+function refreshNotifications() {
+  const generation = notificationGeneration, owner = notificationOwner;
+  notificationQueue = notificationQueue.then(async () => {
+    if (!owner || generation !== notificationGeneration) return;
+    const revision = notificationRevision;
+    const rows = await Store.list('notifications',{user_id:owner});
+    if (generation !== notificationGeneration) return;
+    if (revision !== notificationRevision) return;
+    notificationRows = rows.sort((a,b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
+    renderBell();
+    await markChatRead();
+  }).catch(showFlowError);
+  return notificationQueue;
+}
+// 直接套用訂閱事件，背景分頁也不必等待計時器才更新未讀數。
+function receiveNotification(event) {
+  if (event.row.user_id !== notificationOwner) return;
+  notificationRevision++;
+  notificationRows = notificationRows.filter(row => row.id !== event.row.id);
+  if (event.type !== 'delete') notificationRows.push(event.row);
+  notificationRows.sort((a,b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
+  renderBell();
+  void markChatRead().catch(showFlowError);
+}
+// 登出時清除通知訂閱、清單和本分頁的暫時狀態。
+function stopNotifications() {
+  notificationGeneration++;
+  notificationCancel?.(); notificationCancel = null;
+  notificationOwner = null; notificationRows = []; notificationsOpen = false;
+  try { localStorage.removeItem(presenceKey); } catch (_) {}
+  renderBell();
+}
+// 登入後訂閱自己的通知，處理訂閱尚未完成就登出的情況。
+async function watchNotifications() {
+  stopNotifications();
+  if (!flow.user) return;
+  notificationOwner = flow.user.id;
+  const generation = notificationGeneration;
+  const cancel = await Store.subscribe('notifications',{user_id:notificationOwner},receiveNotification);
+  if (generation !== notificationGeneration) { cancel(); return; }
+  notificationCancel = cancel;
+  await refreshNotifications();
+}
+// 鈴鐺開關清單，點通知後回到聊天並讀取新訊息。
+document.addEventListener('click',function(event) {
+  if (event.target.closest('#notification-bell')) {
+    notificationsOpen = !notificationsOpen; renderBell();
+    void refreshNotifications();
+  }
+  const target = event.target.closest('[data-notification-id]');
+  if (!target || !notificationRows.some(row => row.id === target.dataset.notificationId)) return;
+  notificationsOpen = false; renderBell();
+  if (!flow.member?.group_id) { toast('分組完成後才能進入聊天'); return; }
+  navigate('chat');
+  void markChatRead().then(refreshNotifications).catch(showFlowError);
+});
+// 心跳讓意外關閉的分頁狀態自然失效，正常離開則直接清除。
+setInterval(() => publishChatPresence(),5000);
+window.addEventListener('pagehide',function() {
+  try { localStorage.removeItem(presenceKey); } catch (_) {}
+  if (closeChat) closeChat();
+  notificationCancel?.();
+});
 // ===== 登入與班級 =====
 let refreshQueue = Promise.resolve(), quizQueue = Promise.resolve(), refreshTimer;
 // 判斷目前使用者是否為此班老師。
@@ -476,6 +641,7 @@ async function openClass(classroom) {
 async function restoreFlow() {
   flow.loaded = false;
   flow.user = await Store.currentUser();
+  await watchNotifications();
   if (flow.user) {
     const remembered = sessionStorage.getItem('ga_active_class_'+flow.user.id);
     const memberships = await Store.list('class_members', {user_id:flow.user.id});
@@ -607,6 +773,7 @@ function renderEntry() {
   el.hidden = !gated;
   document.querySelector('#account').hidden = !flow.user;
   document.querySelector('#nickname').textContent = flow.user?.display_name || '';
+  renderBell();
   document.querySelector('#reset').hidden = !flow.user || isTeacher();
   document.querySelector('nav').hidden = gated;
   if (!gated) return false;
@@ -694,6 +861,7 @@ if(action==='signout'){
     if(street){const previousStreet=street;street=null;previousStreet.unmount();}
     if(closeChat){closeChat();closeChat=null;}
     if(closeAvatarEditor){closeAvatarEditor();closeAvatarEditor=null;}
+    stopNotifications();
     await Store.signOut();unsubscribeClass();
     flow.user=null;flow.classroom=null;flow.member=null;flow.roster=[];flow.groupRows=[];flow.view='home';
     state=initialState();resetTaskEditor();location.hash='';render();});return;

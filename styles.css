@@ -1,5 +1,6 @@
 @font-face { font-family:"Cubic 11"; src:url("assets/fonts/Cubic_11.woff2") format("woff2"); font-display:swap; }
 :root {
+  --notification-red:#C62828;
   --c-bg:#F5F5F5; --c-surface:#FFFFFF; --c-subtle:#EDEDED;
   --c-border:#E0E0E0; --c-border-strong:#BDBDBD; --c-text:#111111;
   --grass:#8CC56B; --grass-dark:#5E9E4B; --leaf:#3F7A3A;
@@ -116,6 +117,8 @@ canvas { image-rendering:pixelated; }
 .chat-entry > div { max-width:82%; padding:var(--s1) var(--s2); background:var(--paper-dark); overflow-wrap:anywhere; }
 .chat-entry p { margin:0; }
 .chat-entry strong { font-size:13px; }
+.chat-entry time { display:block; font-size:12px; }
+.chat-status:empty { display:none; }
 .chat-mine { justify-content:flex-end; }
 .chat-mine > div { background:var(--gold); }
 .chat-system { justify-content:center; font-size:13px; }
@@ -123,6 +126,15 @@ canvas { image-rendering:pixelated; }
 .chat-compose input { min-height:44px; margin:0; }
 .chat-reactions { display:flex; flex-wrap:wrap; gap:var(--s2); }
 .chat-reactions button { min-width:44px; padding:var(--s2); }
+
+/* 通知鈴鐺與清單 */
+header { position:relative; }
+#notification-bell { position:relative; padding-inline:var(--s2); }
+#notification-count { position:absolute; top:0; right:0; min-width:20px; border-radius:999px; padding-inline:var(--s1); background:var(--notification-red); color:var(--c-surface); font-size:12px; }
+#notifications-panel { position:absolute; top:100%; right:var(--s2); left:var(--s2); z-index:7; max-height:60vh; overflow:auto; padding:var(--s4); border:1px solid var(--c-border-strong); background:var(--c-surface); color:var(--c-text); }
+.notification-item { display:grid; width:100%; gap:var(--s1); text-align:left; background:var(--c-surface); border:0; border-bottom:1px solid var(--c-border); overflow-wrap:anywhere; }
+.notification-item time { font-size:12px; }
+.notification-unread { background:var(--c-bg); font-weight:700; }
 
 /* 分工街道佔滿標題與底部分頁之間的格線區域 */
 .app:has(#tasks:not([hidden]) .street-frame) {

@@ -11,18 +11,22 @@
     CF:['成果出來後，我可以幫忙檢查細節。','交出去前，我們一起走一遍流程。','我先整理一份最後的檢查清單。']
   };
 
-  // 顯示組內聊天室，離開分頁後停止畫面更新。
-  function mountChat(el, members) {
-    const game = window.Game, current = game.get();
-    const number = Number(el.dataset.groupNumber);
-    const room = number + ':' + members.map(member => member.id).sort().join(',');
+
+  // 顯示 Store 聊天室，立即回傳清理函式以處理載入途中離開的情況。
+  function mountChat(el, members, options) {
+    const {groupId, user, onMessage, onError} = options;
+    const game = window.Game;
     const byId = new Map(members.map(member => [member.id,member]));
-    const teammates = members.filter(member => member.id !== 'me');
-    let frame, lastRendered, jumpUntil = 0, replyCount = 0;
+    const teammates = members.filter(member => member.id !== user.id);
+    const allowReplies = teammates.length > 0 && teammates.every(member => member.id.startsWith('fake-'));
+    const messages = new Map(), speech = new Map(), timers = new Set();
+    let frame, cancelSubscription, active = true, ready = false, sending = false;
+    let jumpUntil = 0, replyCount = 0, lastSpeaking = '';
     el.innerHTML = [
       '<div id="icebreaker-slot"></div>',
       '<article class="card chat-square"><h2>聊天廣場</h2><canvas width="320" height="112" role="img" aria-label="組員的像素小人與對話泡泡"></canvas></article>',
       '<div class="card"><div class="chat-log" role="log" aria-label="組內訊息" tabindex="0"></div>',
+      '<p class="chat-status" role="status">正在讀取訊息…</p>',
       '<form class="chat-compose"><input name="message" type="text" aria-label="輸入訊息" placeholder="輸入訊息" maxlength="160" autocomplete="off"><button class="btn-primary" type="submit">送出</button></form>',
       '<div class="chat-reactions"><button class="btn-secondary" type="button" data-reaction="👍" aria-label="讚">👍</button><button class="btn-secondary" type="button" data-reaction="😂" aria-label="笑">😂</button><button class="btn-secondary" type="button" data-reaction="🔥" aria-label="火熱">🔥</button><button class="btn-secondary" type="button" data-reaction="🙏" aria-label="感謝">🙏</button></div></div>'
     ].join('');
@@ -30,138 +34,171 @@
     let closeIcebreaker;
     if (typeof window.mountIcebreaker === 'function') closeIcebreaker = window.mountIcebreaker(slot,members);
     else slot.innerHTML = '<div class="card">破冰小遊戲即將開放</div>';
-
-    const ctx = el.querySelector('.chat-square canvas').getContext('2d');
+    const canvas = el.querySelector('.chat-square canvas'), ctx = canvas.getContext('2d');
     ctx.imageSmoothingEnabled = false;
     const log = el.querySelector('.chat-log'), form = el.querySelector('form');
-    const input = form.elements.namedItem('message');
+    const input = form.elements.namedItem('message'), status = el.querySelector('.chat-status');
 
-    // 透過遊戲核心保存訊息，最多保留最新 50 則。
-    function append(from,text) {
-      current.chat = current.chat.concat({room,from,text,time:Date.now()}).slice(-50);
-      game.save();
+    // 顯示操作錯誤，不留下未處理的非同步例外。
+    function report(error) {
+      if (!active) return;
+      status.textContent = error.message || '目前無法讀取聊天室';
+      if (onError) onError(error);
     }
-
-    current.chatRoomsVisited ??= {};
-    if (!current.chatRoomsVisited[room]) {
-      current.chatRoomsVisited[room] = true;
-      append('system','歡迎來到第 '+number+' 組！先跟大家打聲招呼吧');
+    // 以建立時間排序，相同時間時以識別碼固定順序。
+    function orderedMessages() {
+      return [...messages.values()].sort((a,b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
     }
-
-    // 畫出安全的文字訊息與小人頭像。
+    // 畫出安全的文字、暱稱、時間與小人頭像。
     function renderLog() {
-      if (lastRendered === current.chat) return;
-      lastRendered = current.chat;
+      if (!active) return;
       const entries = document.createDocumentFragment();
-      for (const entry of current.chat.filter(item => item.room === room)) {
-        const member = byId.get(entry.from);
+      for (const entry of orderedMessages()) {
+        const member = byId.get(entry.user_id);
         const row = document.createElement('div');
-        row.className = 'chat-entry' + (entry.from==='me'?' chat-mine':'') + (!member?' chat-system':'');
+        row.className = 'chat-entry' + (entry.user_id === user.id ? ' chat-mine' : '');
+        row.dataset.messageId = entry.id;
         if (member) {
           const portrait = document.createElement('canvas');
           portrait.width = portrait.height = 16;
           portrait.setAttribute('aria-hidden','true');
-          window.drawAvatar(portrait.getContext('2d'),window.memberAvatar(member.id),8,16);
+          window.drawAvatar(portrait.getContext('2d'),window.memberAvatar(member.avatarId || member.id),8,16);
           row.append(portrait);
         }
         const bubble = document.createElement('div');
-        const name = document.createElement('strong'), text = document.createElement('p');
-        name.textContent = member?.name || '系統';
+        const name = document.createElement('strong'), text = document.createElement('p'), time = document.createElement('time');
+        name.textContent = member?.name || '組員';
         text.textContent = entry.text;
-        bubble.append(name,text);
+        const date = new Date(entry.created_at);
+        time.dateTime = entry.created_at;
+        time.textContent = date.toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit',hour12:false});
+        time.title = date.toLocaleString('zh-TW');
+        bubble.append(name,text,time);
         row.append(bubble);
         entries.append(row);
       }
       log.replaceChildren(entries);
       log.scrollTop = log.scrollHeight;
     }
-
-    // 每位組員至少有一格站位，最近 3 秒發出的訊息會冒泡。
+    // 以識別碼合併即時訊息，只讓新收到的訊息冒泡三秒。
+    function receive(event, announce = true) {
+      if (!active || event.row.group_id !== groupId) return;
+      const row = event.row, fresh = !messages.has(row.id);
+      if (event.type === 'delete') messages.delete(row.id);
+      else messages.set(row.id,row);
+      if (announce && fresh && event.type === 'insert') speech.set(row.user_id,{text:row.text,until:Date.now()+3000});
+      renderLog();
+    }
+    // 先讀歷史再訂閱，訂閱後補查一次以涵蓋初始化空窗。
+    async function initialize() {
+      const history = await Store.list('messages',{group_id:groupId});
+      if (!active) return;
+      history.forEach(row => messages.set(row.id,row));
+      renderLog();
+      const cancel = await Store.subscribe('messages',{group_id:groupId},receive);
+      if (!active) { cancel(); return; }
+      cancelSubscription = cancel;
+      const latest = await Store.list('messages',{group_id:groupId});
+      if (!active) return;
+      latest.forEach(row => receive({type:'insert',row}));
+      ready = true;
+      status.textContent = '';
+    }
+    // 每位組員都有站位，其他分頁傳來的訊息也會冒泡。
     function draw() {
+      if (!active) return;
       const now = Date.now(), count = members.length;
-      const recent = new Map();
-      for (const entry of current.chat) {
-        if (entry.room===room && now-entry.time<3000) recent.set(entry.from,entry.text);
+      for (const [id,bubble] of speech) if (bubble.until <= now) speech.delete(id);
+      const speaking = [...speech].map(([id,bubble]) => id+':'+bubble.text).sort().join(',');
+      if (speaking !== lastSpeaking) {
+        canvas.setAttribute('aria-label','組員的像素小人與對話泡泡'+[...speech].map(([id,bubble]) => '；'+(byId.get(id)?.name || '組員')+'說：'+bubble.text).join(''));
+        lastSpeaking = speaking;
       }
-      ctx.fillStyle = '#8CC56B';
-      ctx.fillRect(0,0,320,112);
+      ctx.fillStyle = '#8CC56B'; ctx.fillRect(0,0,320,112);
       ctx.fillStyle = '#5E9E4B';
       for (let x=4;x<320;x+=16) ctx.fillRect(x,16+(x*7)%13,4,2);
-      ctx.fillStyle = '#CDB67E';
-      ctx.fillRect(0,68,320,30);
-      ctx.fillStyle = '#E8D7A8';
-      ctx.fillRect(0,70,320,26);
-      ctx.font = '12px "Cubic 11",sans-serif';
-      ctx.textAlign = 'center';
+      ctx.fillStyle = '#CDB67E'; ctx.fillRect(0,68,320,30);
+      ctx.fillStyle = '#E8D7A8'; ctx.fillRect(0,70,320,26);
+      ctx.font = '12px "Cubic 11",sans-serif'; ctx.textAlign = 'center';
       members.forEach((member,index) => {
         const x = Math.round((index+0.5)*320/count);
-        const jump = member.id==='me' && now<jumpUntil ? Math.round(Math.sin((jumpUntil-now)/440*Math.PI)*11) : 0;
+        const jump = member.id === user.id && now<jumpUntil ? Math.round(Math.sin((jumpUntil-now)/440*Math.PI)*11) : 0;
         const feet = 86-jump;
-        window.drawAvatar(ctx,window.memberAvatar(member.id),x,feet,2,0,'down');
-        ctx.fillStyle = '#3B2615';
-        ctx.fillText(member.name,x,108);
-        if (!recent.has(member.id)) return;
-        const chars = Array.from(recent.get(member.id));
-        const shown = chars.length>3?chars.slice(0,2).join('')+'…':chars.join('');
-        const width = Math.min(40,Math.ceil(ctx.measureText(shown).width)+6);
-        const y = feet-50;
-        ctx.fillRect(x-Math.floor(width/2),y,width,14);
-        ctx.fillRect(x-2,y+14,4,3);
-        ctx.fillStyle = '#F6E7C1';
-        ctx.fillRect(x-Math.floor(width/2)+1,y+1,width-2,12);
-        ctx.fillStyle = '#3B2615';
-        ctx.fillText(shown,x,y+11);
+        window.drawAvatar(ctx,window.memberAvatar(member.avatarId || member.id),x,feet,2,0,'down');
+        ctx.fillStyle = '#3B2615'; ctx.fillText(member.name,x,108);
+        if (!speech.has(member.id)) return;
+        const chars = Array.from(speech.get(member.id).text);
+        const shown = chars.length>3 ? chars.slice(0,2).join('')+'…' : chars.join('');
+        const width = Math.min(40,Math.ceil(ctx.measureText(shown).width)+6), y = feet-50;
+        ctx.fillRect(x-Math.floor(width/2),y,width,14); ctx.fillRect(x-2,y+14,4,3);
+        ctx.fillStyle = '#F6E7C1'; ctx.fillRect(x-Math.floor(width/2)+1,y+1,width-2,12);
+        ctx.fillStyle = '#3B2615'; ctx.fillText(shown,x,y+11);
       });
       frame = requestAnimationFrame(draw);
     }
-
-    // 發送訊息後，挑一位假組員在 1 到 2 秒內依主要角色回答。
-    function send(text) {
-      if (!text || game.get() !== current) return;
-      append('me',text);
-      game.reward('chatFirstMessage',null,true);
-      if (!teammates.length) return;
-      const seed = Date.now()+replyCount++;
-      const member = teammates[seed%teammates.length];
+    // 只有全為假同學的組別，才排程原本依角色產生的回覆。
+    function scheduleReply() {
+      if (!active || !allowReplies) return;
+      const seed = Date.now()+replyCount++, member = teammates[seed%teammates.length];
       const lines = replies[member.roles[0]];
       if (!lines) return;
-      setTimeout(() => {
-        if (game.get() === current) append(member.id,lines[Math.floor(seed/teammates.length)%lines.length]);
+      const timer = setTimeout(async () => {
+        timers.delete(timer);
+        if (!active) return;
+        try {
+          const row = await Store.insert('messages',{group_id:groupId,user_id:member.id,text:lines[Math.floor(seed/teammates.length)%lines.length]});
+          receive({type:'insert',row});
+        } catch (error) { report(error); }
       },1000+seed%1001);
+      timers.add(timer);
     }
-
-    // 送出表單並保留鍵盤輸入焦點。
-    function submit(event) {
+    // 先保存訊息，再由發話者替不在聊天的真人組員寫通知。
+    async function send(text) {
+      if (!text || !active || sending) return false;
+      if (!ready) { status.textContent='訊息載入中，稍後再送出'; return false; }
+      sending = true;
+      try {
+        const row = await Store.insert('messages',{group_id:groupId,user_id:user.id,text});
+        receive({type:'insert',row});
+        game.reward('chatFirstMessage',null,true);
+        scheduleReply();
+        // 訊息已送出；通知失敗不要求重送，避免產生重複訊息。
+        if (onMessage) { try { await onMessage(row); } catch (error) { report(error); } }
+        return true;
+      } catch (error) { report(error); return false; }
+      finally { sending = false; }
+    }
+    // 成功送出後清空原輸入，保留送出途中繼續打的文字。
+    async function submit(event) {
       event.preventDefault();
-      const text = input.value.trim();
+      const original = input.value, text = original.trim();
       if (!text) return;
-      send(text);
-      input.value = '';
-      input.focus();
+      if (await send(text)) {
+        if (input.value === original) input.value = '';
+        if (active) input.focus();
+      }
     }
-
-    // 表情會送進聊天室，並讓玩家小人跳起來。
+    // 表情會送進聊天室，並讓自己的小人跳起來。
     function react(event) {
       const emoji = event.target.closest('button[data-reaction]')?.dataset.reaction;
       if (!emoji) return;
       jumpUntil = Date.now()+440;
-      send(emoji);
+      void send(emoji);
     }
-
     form.addEventListener('submit',submit);
     el.addEventListener('click',react);
-    window.addEventListener('ga:game',renderLog);
-    renderLog();
+    void initialize().catch(report);
     frame = requestAnimationFrame(draw);
-    return () => {
+    // 離開時取消訂閱、假回話與動畫，也處理尚未完成的初始化。
+    return function unmountChat() {
+      active = false;
+      cancelSubscription?.();
+      timers.forEach(timer => clearTimeout(timer));
       cancelAnimationFrame(frame);
       form.removeEventListener('submit',submit);
       el.removeEventListener('click',react);
-      window.removeEventListener('ga:game',renderLog);
       if (typeof closeIcebreaker === 'function') closeIcebreaker();
     };
   }
-
   window.mountChat = mountChat;
 })();
-
