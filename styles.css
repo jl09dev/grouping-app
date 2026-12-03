@@ -1,5 +1,7 @@
 @font-face { font-family:"Cubic 11"; src:url("assets/fonts/Cubic_11.woff2") format("woff2"); font-display:swap; }
 :root {
+  --c-bg:#F5F5F5; --c-surface:#FFFFFF; --c-subtle:#EDEDED;
+  --c-border:#E0E0E0; --c-border-strong:#BDBDBD; --c-text:#111111;
   --grass:#8CC56B; --grass-dark:#5E9E4B; --leaf:#3F7A3A;
   --path:#E8D7A8; --path-dark:#CDB67E; --wood:#A0643C; --wood-dark:#6B3F24;
   --roof:#C9503A; --roof-dark:#8E3324; --stone:#B8B2A7; --water:#5BB4D9;
@@ -83,6 +85,18 @@ input[type="checkbox"] { accent-color:var(--wood-dark); }
 #toast { position:fixed; z-index:8; bottom:76px; left:50%; transform:translateX(-50%); width:max-content; max-width:calc(100% - 32px); padding:var(--s3); background:var(--paper); box-shadow:var(--pixel-edge); text-align:center; }
 canvas { image-rendering:pixelated; }
 [hidden] { display:none !important; }
+
+/* 班級入口獨立使用灰階，不影響原測驗與分組結果。 */
+#entry { color:var(--c-text); background:var(--c-bg); padding:var(--s4); }
+#entry .card { background:var(--c-surface); border:1px solid var(--c-border); box-shadow:none; }
+#entry .btn-primary { background:var(--c-text); color:var(--c-surface); box-shadow:none; }
+#entry .btn-secondary { background:var(--c-surface); border:1px solid var(--c-border-strong); box-shadow:none; }
+#entry .btn-ghost { color:var(--c-text); }
+#entry input[type="text"],#entry input[type="number"] { width:100%; min-height:44px; background:var(--c-surface); border:1px solid var(--c-border-strong); padding:var(--s2); }
+#entry input[type="checkbox"] { accent-color:var(--c-text); }
+#entry .class-code { font-size:32px; letter-spacing:var(--s1); overflow-wrap:anywhere; }
+.account-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:var(--s1); }
+#nickname { overflow-wrap:anywhere; }
 
 /* 換裝屋 */
 .avatar-editor-layout { display:grid; grid-template-columns:112px minmax(0,1fr); gap:var(--s2); margin-bottom:var(--s4); }
@@ -185,4 +199,3 @@ canvas { image-rendering:pixelated; }
   .street-toolbar { bottom:108px; }
   .street-message { bottom:172px; }
 }
-
