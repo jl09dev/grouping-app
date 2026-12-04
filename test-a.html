@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>捏人與商店測試</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    @font-face {
+      font-family: "Cubic 11";
+      src: url("assets/fonts/Cubic_11.woff2") format("woff2");
+      font-display: swap;
+    }
+    :root { --c-bg:#F5F5F5; --c-text:#111; --c-surface:#FFF; --gap:8px; }
+    body {
+      max-width:390px; margin:auto; padding:var(--gap); box-sizing:border-box;
+      background:var(--c-bg); color:var(--c-text);
+      font:700 16px/1.4 "Cubic 11","Noto Sans TC",sans-serif;
+    }
+    h1 { font-size:24px; }
+    nav { display:flex; flex-wrap:wrap; gap:var(--gap); margin-bottom:var(--gap); }
+    nav button {
+      min-width:44px; min-height:44px; font:inherit;
+      color:var(--c-text); background:var(--c-surface); border:1px solid currentColor;
+    }
+    nav button[aria-pressed="true"] { color:var(--c-surface); background:var(--c-text); }
+    .balance { float:right; }
+    #reward { position:fixed; bottom:var(--gap); left:50%; transform:translateX(-50%); z-index:10;
+      padding:var(--gap); color:var(--c-surface); background:var(--c-text); }
+    #reward:empty { visibility:hidden; }
+    [hidden] { display:none !important; }
+    .showcase { display:grid; gap:var(--gap); padding-bottom:24px; }
+    .showcase h2 { margin:16px 0 0; }
+    .samples { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--gap); }
+    figure { margin:0; border:1px solid currentColor; background:var(--c-surface); text-align:center; }
+    figure canvas { display:block; image-rendering:pixelated; width:100%; height:auto; background:#4B3F72; }
+    figcaption { padding:4px; font-size:12px; }
+    .walk-strip { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); }
+    #role-select { margin-bottom:var(--gap); font:inherit; }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="balance">金幣 <strong id="coins"></strong></p>
+    <h1>捏人與商店測試</h1>
+    <p>離線假資料展示，不連線正式帳號。</p>
+    <nav aria-label="測試工具">
+      <button type="button" id="editor" aria-pressed="true">換裝屋</button>
+      <button type="button" id="shop" aria-pressed="false">商店</button>
+      <button type="button" id="fund">領測試金幣</button>
+      <button type="button" id="reset">重設測試</button>
+    </nav>
+    <div id="role-picker"></div>
+    <div id="mount"></div>
+    <section class="showcase" aria-labelledby="appearance-heading">
+      <h2>九種角色正面造型</h2>
+      <div class="samples" id="role-gallery"></div>
+      <h2 id="appearance-heading">形塑者造型預覽</h2>
+      <div class="samples" id="views"></div>
+      <figure><div class="walk-strip" id="walk"></div><figcaption>走路動畫的四個影格</figcaption></figure>
+      <h2>同一角色換三套衣服</h2>
+      <div class="samples" id="outfits"></div>
+    </section>
+    <div id="reward" role="status"></div>
+  </main>
+  <script src="data/roles.js"></script>
+  <script src="data/questions.js"></script>
+  <script src="data/students.js"></script>
+  <script src="data/tasks.js"></script>
+  <script src="data/items.js"></script>
+  <script src="game/core.js"></script>
+  <script>
+    // 此獨立頁只用記憶體假資料，不登入、不連 Supabase、不改正式帳號。
+    (function(){
+      const fresh=()=>({coins:0,avatar:{...window.DEFAULT_AVATAR,role:'SH'},owned:window.ITEMS.filter(item=>item.price===0).map(item=>item.id)});
+      let state=fresh();const claimed=new Set();
+      const publish=()=>window.dispatchEvent(new CustomEvent('ga:game',{detail:state}));
+      window.Game={get:()=>state,avatarFor:()=>null,save:publish,
+        async reward(type,key,once){const id=type+':'+(key||'once');if(once&&claimed.has(id))return 0;
+          if(once)claimed.add(id);const amount=window.REWARDS[type]||0;state.coins+=amount;publish();
+          window.dispatchEvent(new CustomEvent('ga:reward',{detail:{type,amount}}));return amount;},
+        async buy(id){const item=window.ITEMS.find(item=>item.id===id);if(!item||state.owned.includes(id)||state.coins<item.price)return false;
+          state.coins-=item.price;state.owned.push(id);publish();return true;},
+        async setAvatar(avatar){state.avatar={...state.avatar,...avatar};publish();},
+        reset(){state=fresh();claimed.clear();publish();}};
+    })();
+  </script>
+  <script src="game/avatar.js"></script>
+  <script src="game/shop.js"></script>
+  <script>
+    const mount = document.querySelector('#mount');
+    const editor = document.querySelector('#editor');
+    const shop = document.querySelector('#shop');
+    const coins = document.querySelector('#coins');
+    const reward = document.querySelector('#reward');
+    const rolePicker = document.querySelector('#role-picker');
+    let previewRole = 'SH';
+    let active = editor;
+    let unmount;
+    let rewardTimer;
+    let bounceFrame;
+    let funding = false;
+
+    // 切換目前要測試的介面並卸載上一個介面。
+    function show(button) {
+      const previous = rolePicker.querySelector('select');
+      if (previous) previewRole = previous.value;
+      unmount?.();
+      rolePicker.replaceChildren();
+      active = button;
+      editor.setAttribute('aria-pressed', button === editor);
+      shop.setAttribute('aria-pressed', button === shop);
+      if (button === editor) {
+        unmount = window.mountAvatarEditor(mount);
+        const select = mount.querySelector('[data-role-portrait]');
+        const label = select.parentElement;
+        select.id = 'role-select';
+        select.options[0].disabled = true;
+        rolePicker.append(label);
+        select.value = previewRole;
+        select.dispatchEvent(new Event('change'));
+      } else {
+        unmount = window.mountShop(mount);
+      }
+    }
+
+    // 反映核心的餘額變動。
+    function updateCoins() {
+      coins.textContent = window.Game.get().coins;
+    }
+
+    // 顯示本頁可觸發的金幣獎勵並讓數字跳動。
+    function showReward(event) {
+      const {type, amount} = event.detail;
+      if (funding || type !== 'finishAvatar') return;
+      clearTimeout(rewardTimer);
+      reward.textContent = `+${amount} 金幣：完成捏人`;
+      rewardTimer = setTimeout(() => { reward.textContent = ''; }, 2000);
+      cancelAnimationFrame(bounceFrame);
+      const start = performance.now();
+      // 依時間計算金幣的跳動位移。
+      function bounce(time) {
+        const elapsed = Math.max(0, Math.min(1, (time - start) / 250));
+        coins.style.display = 'inline-block';
+        coins.style.transform = `translateY(${-Math.round(Math.sin(elapsed * Math.PI) * 4)}px)`;
+        if (elapsed < 1) bounceFrame = requestAnimationFrame(bounce);
+      }
+      bounceFrame = requestAnimationFrame(bounce);
+    }
+
+    // 使用既有獎勵管道提供一筆可購買所有商品的測試預算。
+    async function fund() {
+      funding = true;
+      const budget = window.ITEMS.reduce((sum, item) => sum + item.price, 0);
+      while (window.Game.get().coins < budget) await window.Game.reward('stageHandoff');
+      funding = false;
+    }
+
+    // 清空核心進度並以目前頁籤重新開始。
+    function reset() {
+      window.Game.reset();
+      reward.textContent = '';
+      show(active);
+    }
+
+    editor.addEventListener('click', () => show(editor));
+    shop.addEventListener('click', () => show(shop));
+    document.querySelector('#fund').addEventListener('click', fund);
+    document.querySelector('#reset').addEventListener('click', reset);
+    window.addEventListener('ga:game', updateCoins);
+    window.addEventListener('ga:reward', showReward);
+    // 用相同繪圖入口呈現方向、影格和三種衣服。
+    function showExamples() {
+      const shaper = window.memberAvatar('s13');
+      const views = document.querySelector('#views');
+      const outfits = document.querySelector('#outfits');
+      const walk = document.querySelector('#walk');
+      const gallery = document.querySelector('#role-gallery');
+
+      // 畫出一張原尺寸角色展示圖，可加上可見標籤。
+      function sample(parent, avatar, caption, facing = 'down', frame = 0, walking = false) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 112;
+        canvas.height = 112;
+        canvas.setAttribute('role', 'img');
+        canvas.setAttribute('aria-label', caption);
+        window.drawAvatar(canvas.getContext('2d'), avatar, 56, 102, 1, frame, facing, true, walking);
+        if (walking) {
+          parent.append(canvas);
+          return;
+        }
+        const figure = document.createElement('figure');
+        const title = document.createElement('figcaption');
+        title.textContent = caption;
+        figure.append(canvas, title);
+        parent.append(figure);
+      }
+
+      for (const option of document.querySelectorAll('[data-role-portrait] option[value]:not([value=""])')) {
+        sample(gallery, {...window.DEFAULT_AVATAR, role: option.value, preset: 'role'}, option.textContent);
+      }
+      sample(views, shaper, '正面');
+      sample(views, shaper, '左側', 'left');
+      sample(views, shaper, '右側', 'right');
+      for (let frame = 0; frame < 4; frame++) sample(walk, shaper, `走路第 ${frame + 1} 格`, 'left', frame, true);
+      for (const [outfit, color] of [['outfit-tee', 'sky'], ['outfit-hoodie', 'mint'], ['outfit-suit', 'lilac']]) {
+        const style = window.ITEMS.find(item => item.id === outfit);
+        sample(outfits, {...shaper, outfit, outfitColor: color}, `${style.name} · ${window.OUTFIT_COLORS[color].name}`);
+      }
+    }
+
+    updateCoins();
+    show(editor);
+    showExamples();
+  </script>
+</body>
+</html>

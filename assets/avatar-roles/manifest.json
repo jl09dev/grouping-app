@@ -1,0 +1,120 @@
+{
+  "source": "body-20261204-002407.piskel",
+  "width": 128,
+  "height": 128,
+  "anchor": {
+    "x": 64,
+    "y": 112
+  },
+  "sheet": "roles-sheet.png",
+  "roles": {
+    "RI": {
+      "name": "調查者",
+      "hair": "yellow",
+      "piskelFrame": 1,
+      "front": "ri-front.png",
+      "sheetRect": {
+        "x": 0,
+        "y": 0,
+        "width": 128,
+        "height": 128
+      }
+    },
+    "TW": {
+      "name": "團隊工作者",
+      "hair": "pink",
+      "piskelFrame": 2,
+      "front": "tw-front.png",
+      "sheetRect": {
+        "x": 128,
+        "y": 0,
+        "width": 128,
+        "height": 128
+      }
+    },
+    "CO": {
+      "name": "協調者",
+      "hair": "orange",
+      "piskelFrame": 3,
+      "front": "co-front.png",
+      "sheetRect": {
+        "x": 256,
+        "y": 0,
+        "width": 128,
+        "height": 128
+      }
+    },
+    "SP": {
+      "name": "專家",
+      "hair": "brown",
+      "piskelFrame": 4,
+      "front": "sp-front.png",
+      "sheetRect": {
+        "x": 0,
+        "y": 128,
+        "width": 128,
+        "height": 128
+      }
+    },
+    "ME": {
+      "name": "監察者",
+      "hair": "blue",
+      "piskelFrame": 5,
+      "front": "me-front.png",
+      "sheetRect": {
+        "x": 128,
+        "y": 128,
+        "width": 128,
+        "height": 128
+      }
+    },
+    "IMP": {
+      "name": "執行者",
+      "hair": "gray",
+      "piskelFrame": 6,
+      "front": "imp-front.png",
+      "sheetRect": {
+        "x": 256,
+        "y": 128,
+        "width": 128,
+        "height": 128
+      }
+    },
+    "SH": {
+      "name": "形塑者",
+      "hair": "red",
+      "piskelFrame": 7,
+      "front": "sh-front.png",
+      "sheetRect": {
+        "x": 0,
+        "y": 256,
+        "width": 128,
+        "height": 128
+      }
+    },
+    "CF": {
+      "name": "完成者",
+      "hair": "purple",
+      "piskelFrame": 8,
+      "front": "cf-front.png",
+      "sheetRect": {
+        "x": 128,
+        "y": 256,
+        "width": 128,
+        "height": 128
+      }
+    },
+    "PL": {
+      "name": "創新者",
+      "hair": "green",
+      "piskelFrame": 9,
+      "front": "pl-front.png",
+      "sheetRect": {
+        "x": 256,
+        "y": 256,
+        "width": 128,
+        "height": 128
+      }
+    }
+  }
+}

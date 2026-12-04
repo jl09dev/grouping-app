@@ -213,3 +213,12 @@ header { position:relative; }
   .street-toolbar { bottom:108px; }
   .street-message { bottom:172px; }
 }
+
+/* 新版角色的原尺寸預覽與商店，沿用主程式色票。 */
+.avatar-editor-layout { display:block; }
+.avatar-editor-layout > canvas { position:static; width:100%; height:auto; image-rendering:pixelated; }
+.avatar-color-options,.ga-wear-bar { display:flex; flex-wrap:wrap; gap:var(--s2); margin-bottom:var(--s3); }
+.ga-wear-preview { display:block; width:100%; height:auto; image-rendering:pixelated; }
+.ga-wear-stock { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--s2); }
+.ga-wear-product { display:grid; gap:var(--s1); }
+.ga-wear-product canvas { display:block; margin:auto; image-rendering:pixelated; }
