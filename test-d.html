@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Deadline 大逃亡測試</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: "Cubic 11", "Noto Sans TC", sans-serif;
+      color: #3B2615;
+      background: #4B3F72;
+    }
+    @font-face {
+      font-family: "Cubic 11";
+      src: url("assets/fonts/Cubic_11.woff2") format("woff2");
+      font-display: swap;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 20px; }
+    main {
+      width: min(100%, 720px);
+      margin: 0 auto;
+      padding: 18px;
+      background: #F6E7C1;
+      border: 2px solid #3B2615;
+      box-shadow: inset 0 0 0 2px #E3CC97, 4px 4px 0 #3B2615;
+    }
+    h1 { margin: 0 0 14px; font-size: 24px; }
+    .deadline-game { display: grid; gap: 12px; }
+    .deadline-heading h2 { margin: 0; font-size: 20px; }
+    .deadline-heading p, .deadline-status { margin: 0; line-height: 1.6; }
+    .deadline-level-select, .deadline-play-area { display: grid; gap: 12px; }
+    .deadline-level-select h3 { margin: 0; font-size: 18px; }
+    .deadline-level-options, .deadline-end-controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .deadline-status { min-height: 3.2em; }
+    .deadline-board {
+      display: block;
+      width: 100%;
+      height: auto;
+      border: 2px solid #3B2615;
+      image-rendering: pixelated;
+      background: #4B3F72;
+      cursor: crosshair;
+      user-select: none;
+      touch-action: manipulation;
+    }
+    .deadline-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    button {
+      min-height: 46px;
+      padding: 8px 10px;
+      border: 2px solid #3B2615;
+      box-shadow: inset 0 0 0 2px #E3CC97, 0 3px 0 #6B3F24;
+      background: #F6E7C1;
+      color: #3B2615;
+      font: inherit;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    button:active { transform: translateY(2px); box-shadow: inset 0 0 0 2px #E3CC97; }
+    button:focus-visible, canvas:focus-visible { outline: 3px solid #FFD45C; outline-offset: 2px; }
+    button:disabled { color: #6B3F24; cursor: not-allowed; }
+    .deadline-retry { width: 100%; }
+    .deadline-end-controls .deadline-retry { width: auto; }
+    [hidden] { display: none !important; }
+    @media (max-width: 420px) {
+      body { padding: 10px; }
+      main { padding: 12px; }
+      .deadline-controls { grid-template-columns: 1fr; }
+      .deadline-level-options, .deadline-end-controls { grid-template-columns: 1fr; }
+    }
+  </style>
+  <script src="data/items.js"></script>
+  <script src="data/questions.js"></script>
+  <script src="data/roles.js"></script>
+  <script src="data/students.js"></script>
+  <script src="data/tasks.js"></script>
+  <script src="game/core.js"></script>
+  <script src="game/minigame.js"></script>
+</head>
+<body>
+  <main>
+    <h1>小遊戲獨立測試</h1>
+    <div id="minigame"></div>
+  </main>
+  <script>
+    window.testMinigameWinCount = 0;
+    window.mountMinigame(document.querySelector('#minigame'), function () {
+      window.testMinigameWinCount += 1;
+    });
+  </script>
+</body>
+</html>
