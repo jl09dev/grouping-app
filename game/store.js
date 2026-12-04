@@ -179,7 +179,65 @@
         } catch (_) {}
       }
     });
-    return {signIn, signOut, currentUser, list, get, insert, update, remove, updateIf, subscribe};
+    // 本機遊戲交易以同一把跨分頁鎖序列化；伺服器模式由 PostgreSQL 交易處理。
+    async function gameTransaction(action) {
+      return locked('reward_log', async () => {
+        const user = await currentUser();
+        if (!user) throw new Error('請先登入');
+        return action(user.id);
+      });
+    }
+    // 本機獎勵也使用穩定鍵，並限制 UTC 每日三次小遊戲獎勵。
+    async function claimReward(type, key) {
+      return gameTransaction(userId => {
+        const rows = read('reward_log'), rewardKey = type+':'+key;
+        if (rows.some(row => row.user_id===userId && row.reward_key===rewardKey)) return 0;
+        const today = new Date().toISOString().slice(0,10);
+        if (type==='minigameWin' && rows.filter(row => row.user_id===userId && row.reward_key.startsWith('minigameWin:') && row.created_at.startsWith(today)).length>=3) return 0;
+        const amount = window.REWARDS[type];
+        if (!amount) throw new Error('無效的獎勵');
+        add('reward_log',rows,{user_id:userId,reward_key:rewardKey,amount});
+        return amount;
+      });
+    }
+    // 同一鎖內檢查餘額與所有權，寫入失敗時還原兩張本機資料表。
+    async function purchaseItem(itemId) {
+      return gameTransaction(userId => {
+        const item = [...window.ITEMS,...window.MASCOT.accessories].find(item => item.id===itemId);
+        if (!item) throw new Error('找不到商品');
+        const rewards = read('reward_log'), owned = read('owned_items');
+        const balance = rewards.filter(row => row.user_id===userId).reduce((sum,row)=>sum+row.amount,0);
+        if (!item.price || owned.some(row=>row.user_id===userId&&row.item_id===itemId) || balance<item.price) return false;
+        const before = ['reward_log','owned_items'].map(table => localStorage.getItem(prefix+table));
+        try {
+          add('reward_log',rewards,{user_id:userId,reward_key:'purchase:'+itemId,amount:-item.price});
+          add('owned_items',owned,{user_id:userId,item_id:itemId});
+        } catch(error) {
+          ['reward_log','owned_items'].forEach((table,index)=>before[index]===null?localStorage.removeItem(prefix+table):localStorage.setItem(prefix+table,before[index]));
+          throw error;
+        }
+        return true;
+      });
+    }
+    // 本機保存前一樣確認帳號、部位、顏色及已購買物品。
+    async function saveAvatar(memberId, avatar) {
+      return gameTransaction(async userId => {
+        const member = await get('class_members',memberId);
+        if (!member || member.user_id!==userId) throw new Error('找不到自己的班級資料');
+        const owned = read('owned_items').filter(row=>row.user_id===userId).map(row=>row.item_id);
+        const saved = {};
+        for (const slot of window.AVATAR_SLOTS) {
+          const item = window.ITEMS.find(item=>item.id===avatar[slot.id]&&item.slot===slot.id);
+          if (!item || (item.price>0&&!owned.includes(item.id))) throw new Error('尚未擁有這個部件');
+          saved[slot.id]=item.id;
+        }
+        if (!window.HAIR_COLORS[avatar.hairColor] || !window.OUTFIT_COLORS[avatar.outfitColor]) throw new Error('無效的穿搭顏色');
+        Object.assign(saved,{hairColor:avatar.hairColor,outfitColor:avatar.outfitColor,role:member.primary_role,saved:true});
+        await update('class_members',memberId,{avatar:saved});
+        return saved;
+      });
+    }
+    return {signIn, signOut, currentUser, list, get, insert, update, remove, updateIf, subscribe, claimReward, purchaseItem, saveAvatar};
   }
 
   // ===== Supabase 模式 =====
@@ -323,7 +381,16 @@
       // 取消訂閱後移除頻道。
       return function unsubscribe() { void client.removeChannel(channel); };
     }
-    return {signIn, signOut, currentUser, list, get, insert, update, remove, updateIf, subscribe};
+    // 遊戲交易只呼叫伺服器 RPC，不在前端拆成多個寫入。
+    async function gameRpc(name, args) {
+      const {data, error} = await client.rpc(name,args);
+      if (error) fail(error, '儲存遊戲資料（請確認已套用 game-sync.sql）');
+      return data;
+    }
+    return {signIn, signOut, currentUser, list, get, insert, update, remove, updateIf, subscribe,
+      claimReward:(type,key)=>gameRpc('ga_claim_reward',{p_type:type,p_key:key}),
+      purchaseItem:item=>gameRpc('ga_purchase_item',{p_item:item}),
+      saveAvatar:(member,avatar)=>gameRpc('ga_save_avatar',{p_member:member,p_avatar:avatar})};
   }
 
   // ===== 依設定選擇後端 =====
@@ -331,7 +398,8 @@
   function createBrokenStore(error) {
     const reject = async () => { throw error; };
     return {signIn:reject, signOut:reject, currentUser:reject, list:reject, get:reject,
-      insert:reject, update:reject, remove:reject, updateIf:reject, subscribe:reject};
+      insert:reject, update:reject, remove:reject, updateIf:reject, subscribe:reject,
+      claimReward:reject, purchaseItem:reject, saveAvatar:reject};
   }
   let store;
   try {

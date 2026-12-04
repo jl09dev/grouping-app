@@ -160,7 +160,8 @@
       try {
         const row = await Store.insert('messages',{group_id:groupId,user_id:user.id,text});
         receive({type:'insert',row});
-        game.reward('chatFirstMessage',null,true);
+        // 訊息已成功送出，獎勵失敗另外提示，避免要求重送訊息。
+        await game.reward('chatFirstMessage',null,true).catch(report);
         scheduleReply();
         // 訊息已送出；通知失敗不要求重送，避免產生重複訊息。
         if (onMessage) { try { await onMessage(row); } catch (error) { report(error); } }
@@ -187,6 +188,7 @@
     }
     form.addEventListener('submit',submit);
     el.addEventListener('click',react);
+    window.addEventListener('ga:game',renderLog);
     void initialize().catch(report);
     frame = requestAnimationFrame(draw);
     // 離開時取消訂閱、假回話與動畫，也處理尚未完成的初始化。
@@ -197,6 +199,7 @@
       cancelAnimationFrame(frame);
       form.removeEventListener('submit',submit);
       el.removeEventListener('click',react);
+      window.removeEventListener('ga:game',renderLog);
       if (typeof closeIcebreaker === 'function') closeIcebreaker();
     };
   }

@@ -1096,13 +1096,21 @@
     }
 
     // 通關後只透過遊戲核心領獎一次，再通知呼叫端。
-    function win() {
+    async function win() {
       if (rewarded) return;
       rewarded = true;
       state = 'won';
       if (selectedLevel === 3) celebrationStarted = performance.now();
       updateControls();
-      const amount = window.Game.reward('minigameWin');
+      let amount;
+      try { amount = await window.Game.reward('minigameWin'); }
+      catch (error) {
+        if (destroyed) return;
+        showStatus('過關！獎勵尚未領取：'+error.message);
+        complete();
+        return;
+      }
+      if (destroyed) return;
       if (selectedLevel === 1) {
         showStatus(amount > 0
           ? '+' + amount + ' 金幣：小遊戲過關！作業怪物已入坑，咖啡也成功送達。'

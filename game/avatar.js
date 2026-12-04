@@ -6,6 +6,8 @@
   // 依編號選出固定造型，讓同一位組員在各畫面都長得一樣。
   function memberAvatar(id) {
     if (id === 'me') return window.Game.get().avatar;
+    const saved=window.Game.avatarFor(id);
+    if(saved)return saved;
     let number = 0;
     for (const char of String(id)) number = (number * 31 + char.charCodeAt(0)) >>> 0;
     return Object.fromEntries(slots.map(slot => {
@@ -67,13 +69,16 @@
   function mountAvatarEditor(el, onFinish) {
     const game = window.Game;
     const draft = {...game.get().avatar};
-    let active = slots[0].id, preview = draft, animation;
+    let active = slots[0].id, preview = draft, animation, busy=false, mounted=true, dirty=false;
     el.innerHTML = '<div class="card"><h2>換裝屋</h2><div class="avatar-editor-layout"><canvas width="112" height="112" aria-label="小人大預覽"></canvas><div class="avatar-choices"></div></div><div class="stack"><button class="btn-secondary" type="button" data-shuffle>隨機搭配</button><button class="btn-primary" type="button" data-finish>完成，進入街道</button></div></div>';
     const canvas = el.querySelector('canvas'), ctx = canvas.getContext('2d');
     const choices = el.querySelector('.avatar-choices');
+    const balance=document.createElement('p');balance.setAttribute('aria-live','polite');
+    choices.before(balance);
 
     // 重畫分類和部件縮圖。
     function showChoices() {
+      balance.textContent='金幣：'+game.get().coins;
       choices.innerHTML = '<div class="avatar-tabs" aria-label="部件分類">' + slots.map(slot =>
         '<button class="btn-secondary ' + (slot.id===active?'selected':'') + '" data-slot="' + slot.id + '" aria-pressed="' + (slot.id===active) + '">' + slot.name + '</button>'
       ).join('') + '</div><div class="avatar-items">' + items.filter(item => item.slot===active).map(item => {
@@ -96,9 +101,9 @@
     }
 
     // 操作部件分類、部件或完成按鈕。
-    function choose(event) {
+    async function choose(event) {
       const button = event.target.closest('button');
-      if (!button) return;
+      if (!button || busy) return;
       if (button.dataset.slot) {
         active = button.dataset.slot;
         preview = draft;
@@ -106,14 +111,31 @@
       } else if (button.dataset.item) {
         const id = button.dataset.item;
         if (game.get().owned.includes(id)) {
+          dirty=true;
           draft[active] = id;
           preview = draft;
           showChoices();
         } else {
           preview = {...draft,[active]:id};
-          choices.querySelector('.avatar-hint').textContent = '此部件尚未擁有，目前只預覽。';
+          const hint=choices.querySelector('.avatar-hint');
+          hint.textContent = '此部件尚未擁有，目前只預覽。';
+          const buy=document.createElement('button');buy.type='button';buy.className='btn-secondary';
+          buy.dataset.buy=id;buy.textContent='購買（'+items.find(item=>item.id===id).price+' 金幣）';hint.append(buy);
         }
+      } else if (button.dataset.buy) {
+        busy=true;
+        try {
+          const bought=await game.buy(button.dataset.buy);
+          if(!mounted)return;
+          if(bought){showChoices();choices.querySelector('.avatar-hint').textContent='已購買，可選取穿戴。';}
+          else choices.querySelector('.avatar-hint').textContent=game.get().owned.includes(button.dataset.buy)?'已經擁有這個部件。':'還差 '+Math.max(0,items.find(item=>item.id===button.dataset.buy).price-game.get().coins)+' 金幣';
+        } catch(error) {
+          if(mounted)choices.querySelector('.avatar-hint').textContent=error.message;
+          window.dispatchEvent(new CustomEvent('ga:game-error',{detail:error}));
+        }
+        finally {busy=false;}
       } else if (button.hasAttribute('data-shuffle')) {
+        dirty=true;
         const seed = Math.floor(performance.now());
         for (const [index,slot] of slots.entries()) {
           const available = items.filter(i => i.slot===slot.id && game.get().owned.includes(i.id));
@@ -122,19 +144,34 @@
         preview = draft;
         showChoices();
       } else if (button.hasAttribute('data-finish')) {
-        game.get().avatarDone = true;
-        game.setAvatar(draft);
-        game.reward('finishAvatar',null,true);
-        onFinish();
+        busy=true;
+        try {
+          await game.setAvatar(draft);
+          await game.reward('finishAvatar',null,true).catch(error=>window.dispatchEvent(new CustomEvent('ga:game-error',{detail:error})));
+          if(mounted)onFinish();
+        } catch(error) {
+          if(mounted)choices.querySelector('.avatar-hint').textContent=error.message;
+          window.dispatchEvent(new CustomEvent('ga:game-error',{detail:error}));
+        }
+        finally {busy=false;}
       }
     }
 
+    // 同帳號另一個分頁更新時重畫所有權；未修改的草稿跟隨已儲存穿搭。
+    function sync() {
+      if(!mounted)return;
+      if(!dirty){Object.assign(draft,game.get().avatar);preview=draft;}
+      showChoices();
+    }
     showChoices();
     animation = requestAnimationFrame(animate);
     el.addEventListener('click',choose);
+    window.addEventListener('ga:game',sync);
     return () => {
+      mounted=false;
       cancelAnimationFrame(animation);
       el.removeEventListener('click',choose);
+      window.removeEventListener('ga:game',sync);
     };
   }
 

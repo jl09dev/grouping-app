@@ -368,7 +368,8 @@
       if (checked && !step.checked) {
         const stage = api.state().stage;
         const stepIndex = entry.steps.indexOf(step);
-        const amount = game.reward('todoChecked',rewardKey(stage+':'+(entry.task?.id || 'helper')+':'+stepIndex),true);
+        const amount = await game.reward('todoChecked',stage+':'+entry.task.id+':'+stepIndex,true).catch(error=>{api.toast(error.message+'；重新整理後重試領獎');return 0;});
+        if(!mounted)return;
         if (amount) {
           journey.food++;
           pet.followUntil=now+7000;

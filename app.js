@@ -449,14 +449,14 @@ async function deliverTasks(){
   const completed=candidates.filter(task=>task.steps.every((_,index)=>checks.some(check=>check.task_id===task.id&&check.step_index===index)));
   if(!completed.length)throw new Error('還有待辦沒完成，完成任務的所有步驟後才能交付');
   for(const task of completed){
-    if(await Store.updateIf('tasks',task.id,{delivered_at:null},{delivered_at:new Date().toISOString()})&&task.assignee_id===user.id)window.Game.reward('taskDelivered',groupId+':'+task.id,true);
+    if(await Store.updateIf('tasks',task.id,{delivered_at:null},{delivered_at:new Date().toISOString()})&&task.assignee_id===user.id)await window.Game.reward('taskDelivered',groupId+':'+task.id,true).catch(showFlowError);
   }
   const updated=await Store.list('tasks',{group_id:groupId});
   if(current.length&&updated.filter(task=>task.stage===group.current_stage).every(task=>task.delivered_at)){
     const index=stages.findIndex(stage=>stage.id===group.current_stage),next=stages[index+1];
     const nextId=next?.id || 'completed',form=window.MASCOT.forms[Math.min(index+1,stages.length-1)].id;
     if(await Store.updateIf('groups',groupId,{current_stage:group.current_stage},{current_stage:nextId,mascot_form:form})){
-      window.Game.reward('stageHandoff',groupId+':'+group.current_stage,true);
+      await window.Game.reward('stageHandoff',groupId+':'+group.current_stage,true).catch(showFlowError);
       const recipients=new Set(updated.filter(task=>task.stage===nextId&&task.assignee_id&&!task.assignee_id.startsWith('fake-')).map(task=>task.assignee_id));
       for(const recipient of recipients)await Store.insert('notifications',{id:'handoff:'+groupId+':'+group.current_stage+':'+recipient,user_id:recipient,type:'handoff',text:user.display_name+' 把接力棒交給你了！現在是'+next.name+'階段',read:false});
     }
@@ -720,6 +720,7 @@ function refreshClass() {
     const wasGrouped = flow.classroom.status === 'grouped';
     Object.assign(flow, {classroom, roster, profiles, groupRows});
     flow.member = roster.find(member => member.user_id === flow.user.id) || null;
+    window.Game.setMembers(roster,flow.member);
     if (classroom.status === 'grouped') {
       state.groups = groupRows.sort((a,b) => a.group_no-b.group_no).map(group =>
         roster.filter(member => member.group_id === group.id).map(member => ({
@@ -766,6 +767,7 @@ async function openClass(classroom) {
 async function restoreFlow() {
   flow.loaded = false;
   flow.user = await Store.currentUser();
+  await window.Game.initialize(flow.user);
   await watchNotifications();
   if (flow.user) {
     const remembered = sessionStorage.getItem('ga_active_class_'+flow.user.id);
@@ -981,14 +983,14 @@ const action=event.target.closest('[data-action]')?.dataset.action;
 if(action==='google'){event.preventDefault();toast('Google 登入將在正式版開放');return;}
 if(action?.startsWith('flow-')){event.preventDefault();flow.view=action.slice(5);flow.error='';render();return;}
 if(action==='signout'){
-  void runFlow(async()=>{await quizQueue;await workOperations.catch(()=>{});clearTimeout(answerTimer);
+  void runFlow(async()=>{await quizQueue;await workOperations.catch(()=>{});await window.Game.idle();clearTimeout(answerTimer);
     // 街道卸載時會保存位置並讀取目前狀態，必須在清空帳號前完成。
     if(street){const previousStreet=street;street=null;previousStreet.unmount();}
     if(closeChat){closeChat();closeChat=null;}
     if(closeAvatarEditor){closeAvatarEditor();closeAvatarEditor=null;}
     stopNotifications();
     stopWork();
-    await Store.signOut();unsubscribeClass();
+    await Store.signOut();unsubscribeClass();window.Game.stop();
     flow.user=null;flow.classroom=null;flow.member=null;flow.roster=[];flow.groupRows=[];flow.view='home';
     state=initialState();resetTaskEditor();location.hash='';render();});return;
 }
@@ -1033,6 +1035,7 @@ document.querySelector('#reset').addEventListener('click',function(){
     state=initialState();save();resetTaskEditor();navigate('quiz');toast('已重設個人測驗');});
 });
 // 金幣獎勵統一由遊戲核心通知。
+window.addEventListener('ga:game-error',event=>toast(event.detail.message+'；獎勵尚未領取時會在重新整理後重試'));
 window.addEventListener('ga:reward',function(event) {
   const {type,amount} = event.detail;
   const reasons = {finishAvatar:'完成捏人',chatFirstMessage:'第一次跟組員聊天',todoChecked:'完成待辦 · +1 飼料',taskDelivered:'交付任務',stageHandoff:'階段交接'};
