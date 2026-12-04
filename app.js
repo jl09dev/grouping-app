@@ -292,7 +292,51 @@ document.addEventListener('input',function(event) {
     if (checked) taskDraft.fitRoles.push(dataset.draftRole);
   }
 });
-let street;
+let street, icebreaker;
+// 離開分工或切換帳號時，清理尚未完成的破冰零件。
+function stopIcebreaker(){
+  const previous=icebreaker;
+  icebreaker=null;
+  previous?.close?.();
+}
+// 首次進入分工時等待選配的破冰遊戲，完成紀錄交給 Game 保存。
+function showIcebreaker(el,group){
+  if(window.Game.get().icebreakerDone || typeof window.mountIcebreaker!=='function')return false;
+  if(icebreaker)return true;
+  const session={userId:flow.user.id,groupId:flow.member.group_id,close:null};
+  icebreaker=session;
+  el.innerHTML='<div class="pixel-panel" data-icebreaker></div>';
+  try{
+    const close=window.mountIcebreaker(el.querySelector('[data-icebreaker]'),group,()=>{
+      if(icebreaker!==session || flow.user?.id!==session.userId || flow.member?.group_id!==session.groupId)return;
+      window.Game.get().icebreakerDone=true;
+      window.Game.save();
+      stopIcebreaker();
+      renderTasks();
+    });
+    if(typeof close==='function'){
+      if(icebreaker===session)session.close=close;
+      else close();
+    }
+  }catch(error){
+    stopIcebreaker();
+    el.textContent='破冰遊戲暫時無法開啟，重新進入分工後再試';
+    toast(error.message);
+  }
+  return true;
+}
+// 購物扣款由 Game 處理；已購配件可重新套用，寫入失敗時可重試。
+async function equipMascot(itemId){
+  const item=window.MASCOT.accessories.find(item=>item.id===itemId);
+  if(!item)throw new Error('找不到這個配件');
+  const groupId=work.groupId,userId=flow.user.id;
+  if(item.price && !await window.Game.buy(item.id) && !window.Game.get().owned.includes(item.id)){
+    toast('還差 '+Math.max(0,item.price-window.Game.get().coins)+' 金幣');return false;
+  }
+  if(work.groupId!==groupId || flow.user?.id!==userId)return false;
+  if(!await Store.update('groups',groupId,{mascot_accessory:item.id}))throw new Error('配件尚未套用，請再試一次');
+  return true;
+}
 // 保存待辦到小組資料表。
 async function setStreetCheck(index,checked) {
   const step=stageGuide().groups.flatMap(group=>group.steps).find(item=>item.index===index);
@@ -311,6 +355,7 @@ function renderTasks(){
   const el=document.querySelector('#tasks'),group=members();
   if(activeTab!=='tasks'||!group.length){
     if(street){street.unmount();street=null;}
+    stopIcebreaker();
     stopWork();
     if(activeTab==='tasks')el.innerHTML=empty('分組完成後，就能開始分工','去分組','group','list');
     return;
@@ -320,10 +365,11 @@ function renderTasks(){
     void watchWork(flow.member.group_id).catch(showFlowError);return;
   }
   if(!work.ready)return;
+  if(showIcebreaker(el,group))return;
   if(!street){
     street=window.mountStreet(el,{
       state:()=>({stage:state.currentStage,step:state.step,meetingDone:state.meetingDone,members:members(),
-        role:role(state.result.myRoles[0]).name,tasks:state.teamTasks,assignments:state.assignments,mascot:work.group.mascot_form}),
+        role:role(state.result.myRoles[0]).name,tasks:state.teamTasks,assignments:state.assignments,mascot:work.group.mascot_form,mascotAccessory:work.group.mascot_accessory}),
       setup:()=>work.seeding?'<p role="status">正在建立任務…</p>':taskSetup(members()),
       prepare:()=>runWork(ensureTasks),guide:stageGuide,
       meeting:()=>{state.meetingDone=true;save();},
@@ -331,6 +377,7 @@ function renderTasks(){
         owner:members().find(member=>member.id===state.assignments[task.id])?.name,
         mine:state.assignments[task.id]==='me',status:task.delivered_at?'已完成':task.stage===state.currentStage?'進行中':'未開始'})),
       check:(index,checked)=>runWork(()=>setStreetCheck(index,checked)),
+      buyMascot:id=>runWork(()=>equipMascot(id)),
       deliver:()=>runWork(deliverTasks),paint:paintPortraits,toast,esc
     });
   }else street.refresh();
@@ -988,6 +1035,7 @@ if(action==='signout'){
     if(street){const previousStreet=street;street=null;previousStreet.unmount();}
     if(closeChat){closeChat();closeChat=null;}
     if(closeAvatarEditor){closeAvatarEditor();closeAvatarEditor=null;}
+    stopIcebreaker();
     stopNotifications();
     stopWork();
     await Store.signOut();unsubscribeClass();window.Game.stop();

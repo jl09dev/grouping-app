@@ -49,6 +49,7 @@
     let panelType = '', animation, last = 0, now = 0, positionSaved = 0;
     let direction = 'down', moving = false, camera = 0;
     let dialog = null, handoff = null, effect = null, mood = '', lastHint = '', delivering = false, mounted = true;
+    let closeModule=null, shopTab='avatar', mascotBusy=false, minigameAward=0;
     const transitions = new Set();
     const pendingChecks = new Map();
     const stored = game.get().pos;
@@ -149,6 +150,20 @@
     function prop(point) {
       const {x,y,kind} = point;
       if (kind === 'pet') { drawPet(x,y); return; }
+      if (kind === 'arcade') {
+        rect(x-11,y-28,22,28,palette.ink);rect(x-9,y-26,18,24,palette.night);
+        rect(x-7,y-23,14,12,palette.ink);rect(x-5,y-21,10,8,palette.water);
+        rect(x-3,y-18,2,2,palette.gold);rect(x+1,y-16,3,1,palette.white);
+        rect(x-9,y-9,18,4,palette.roof);rect(x-5,y-10,2,3,palette.ink);
+        rect(x+3,y-8,2,2,palette.gold);return;
+      }
+      if (kind === 'shop') {
+        rect(x-19,y-25,38,25,palette.ink);rect(x-17,y-23,34,21,palette.paper);
+        rect(x-22,y-31,44,9,palette.roofDark);rect(x-20,y-29,40,5,palette.roof);
+        for(let i=0;i<5;i++)rect(x-20+i*8,y-24,4,4,palette.paper);
+        rect(x-13,y-16,12,10,palette.dark);rect(x-11,y-14,8,6,palette.water);
+        rect(x+5,y-16,10,16,palette.wood);rect(x+6,y-12,2,2,palette.gold);return;
+      }
       if (kind === 'box') {
         const delivering = effect?.kind==='delivery' && now-effect.since<560;
         if (delivering) {
@@ -176,7 +191,7 @@
       if (form===0) {
         rect(x-4,y-9,8,8,palette.ink); rect(x-3,y-8,6,6,palette.paper);
         rect(x-2,y-7,2,2,palette.gold); rect(x+1,y-5,1,1,palette.wood);
-        return;
+        drawPetAccessory(x,y,8);return;
       }
       const size = 6+form*2;
       rect(x-size/2-1,y-size-1,size+2,size,palette.ink);
@@ -185,18 +200,36 @@
       rect(x,y-size+5,2,2,palette.roof);
       rect(x-4,y-2,2,sway?2:1,palette.dark);rect(x+2,y-2,2,sway?1:2,palette.dark);
       if (form===3) { rect(x-8,y-9,2,5,palette.gold); rect(x+6,y-9,2,5,palette.gold); }
+      drawPetAccessory(x,y,size);
     }
 
-    // 建立可互動道具，組隊前只開放任務看板。
+    // 配件一律讀取小組目前保存的款式，連蛋型態也能穿戴。
+    function drawPetAccessory(x,y,size){
+      const id=api.state().mascotAccessory;
+      if(id==='pet-ribbon'){
+        rect(x-6,y-size-3,5,4,palette.roofDark);rect(x+1,y-size-3,5,4,palette.roofDark);
+        rect(x-5,y-size-2,3,2,palette.roof);rect(x+2,y-size-2,3,2,palette.roof);
+        rect(x-1,y-size-2,2,2,palette.gold);
+      }else if(id==='pet-cap'){
+        rect(x-5,y-size-5,9,5,palette.ink);rect(x-4,y-size-4,7,3,palette.water);
+        rect(x-6,y-size,13,2,palette.night);
+      }else if(id==='pet-scarf'){
+        rect(x-size/2-1,y-5,size+2,3,palette.roofDark);
+        rect(x-size/2,y-5,size,2,palette.roof);rect(x+2,y-3,3,5,palette.roof);
+      }
+    }
+
+    // 每個路段都有遊戲機與商店，認領前也能使用。
     function points() {
-      if (api.state().step === 'A') return [{x:103,y:106,kind:'setup',label:'任務看板'}];
-      if (api.state().stage === null) return [];
       const x = chapter()*zoneWidth;
-      return [
+      const amenities=[{x:x+49,y:147,kind:'arcade',label:'遊戲機'},{x:x+149,y:147,kind:'shop',label:'商店'}];
+      if (api.state().step === 'A') return amenities.concat([{x:103,y:106,kind:'setup',label:'任務看板'},{x:pet.x,y:pet.y,kind:'pet',label:'餵吉祥物'}]);
+      if (api.state().stage === null) return amenities;
+      return amenities.concat([
         {x:x+100,y:107,kind:'todo',label:'待辦看板'},
         {x:x+248,y:125,kind:'box',label:'交付箱'},
         {x:pet.x,y:pet.y,kind:'pet',label:'餵吉祥物'}
-      ];
+      ]);
     }
 
     // 同一段的組員分配不同散步位置，兩人相隔至少兩格。
@@ -274,16 +307,23 @@
         api.toast('完成任務認領後，就能開始冒險。');
         return;
       }
+      unmountModule();
       panelType = '';
       overlay.hidden = true;
+      overlay.classList.remove('street-module-overlay');
+      canvas.focus({preventScroll:true});
       held.clear();
     }
 
     // 打開面板，任務看板沿用原有的表單。
     async function openPanel(type) {
+      unmountModule();
+      savePosition();
       panelType = type;
       overlay.hidden = false;
-      held.clear();
+      overlay.classList.toggle('street-module-overlay',type==='arcade'||type==='shop');
+      held.clear();pointers.clear();
+      if(type==='arcade'||type==='shop'){openModule(type);return;}
       if(type==='setup'){
         panel.innerHTML='<h2>任務看板</h2><p role="status">正在讀取任務…</p>';
         await api.prepare();
@@ -293,6 +333,66 @@
       panel.scrollTop = 0;
     }
 
+    // 關閉遊戲或商店零件，避免離開後仍有鍵盤監聽與動畫。
+    function unmountModule(){
+      const close=closeModule;closeModule=null;
+      if(typeof close==='function')close();
+      minigameAward=0;
+    }
+    // 遊戲本身負責發獎，街道只讀取此次成功的領獎事件。
+    function rewardReceived(event){
+      if(panelType==='arcade'&&event.detail.type==='minigameWin')minigameAward=event.detail.amount;
+    }
+    // 建立全螢幕容器；一般街道刷新不會重設正在玩的關卡。
+    function openModule(type){
+      panel.innerHTML='<header class="row street-module-header"><h2>'+ (type==='arcade'?'遊戲機':'商店') +'</h2><button type="button" class="btn-secondary" data-street="back">離開</button></header>'+
+        (type==='shop'?'<div class="row" aria-label="商店分類"><button type="button" class="btn-secondary" data-street="shop-avatar">小人</button><button type="button" class="btn-secondary" data-street="shop-mascot">吉祥物</button></div>':'')+
+        '<div class="street-module-body"></div>';
+      if(type==='shop'){shopTab='avatar';renderShop();}
+      else{
+        const body=panel.querySelector('.street-module-body');
+        if(typeof window.mountMinigame!=='function')body.textContent='遊戲機維修中';
+        else closeModule=window.mountMinigame(body,()=>{
+          if(!mounted||panelType!=='arcade')return;
+          const amount=minigameAward;minigameAward=0;
+          if(amount)api.toast('+'+amount+' 金幣：小遊戲過關');
+          else if(body.querySelector('.deadline-status')?.textContent.includes('尚未領取'))api.toast('過關獎勵尚未領取，重新整理後重試');
+          else api.toast('今天的小遊戲金幣已經領完了，明天再來！');
+        });
+      }
+      panel.scrollTop=0;
+      panel.querySelector('[data-street="back"]').focus({preventScroll:true});
+    }
+    // 保留原商店的試穿與購買流程，另提供全組吉祥物配件頁。
+    function renderShop(){
+      unmountModule();
+      const body=panel.querySelector('.street-module-body');
+      for(const button of panel.querySelectorAll('[data-street^="shop-"]'))button.setAttribute('aria-pressed',String(button.dataset.street==='shop-'+shopTab));
+      if(shopTab==='avatar'){
+        if(typeof window.mountShop==='function')closeModule=window.mountShop(body);
+        else body.textContent='商店整理中';
+      }else renderMascotShop();
+    }
+    // 只重新繪製配件區，保留原商店的預覽與操作狀態。
+    function renderMascotShop(){
+      if(panelType!=='shop'||shopTab!=='mascot')return;
+      const current=api.state().mascotAccessory;
+      panel.querySelector('.street-module-body').innerHTML='<h3>吉祥物配件</h3><p>金幣 '+game.get().coins+'</p><p>目前配件：'+api.esc(window.MASCOT.accessories.find(item=>item.id===current)?.name || '不戴')+'</p>'+window.MASCOT.accessories.map(item=>{
+        const owns=game.get().owned.includes(item.id)||!item.price;
+        return '<article class="card"><h3>'+api.esc(item.name)+'</h3><p>'+item.price+' 金幣</p><button type="button" class="btn-secondary" data-mascot-buy="'+api.esc(item.id)+'" '+(mascotBusy||current===item.id?'disabled':'')+'>'+(current===item.id?'已戴上':owns?'換上':'購買')+' '+api.esc(item.name)+'</button></article>';
+      }).join('');
+    }
+    // 套用成功後才顯示提示；失敗可重試已買配件而不再扣款。
+    async function buyMascot(id){
+      if(mascotBusy)return;
+      mascotBusy=true;renderMascotShop();
+      try{
+        const saved=await api.buyMascot(id);
+        if(saved&&mounted)api.toast('已替吉祥物換上配件');
+      }catch(error){if(mounted)api.toast(error.message);}
+      finally{mascotBusy=false;if(mounted)renderMascotShop();}
+    }
+
     // 更新任務面板和開始冒險的狀態。
     function refresh() {
       if(!mounted)return;
@@ -300,6 +400,7 @@
       const field=focused&&['draftName','draftStage','draftStep','draftRole','task'].find(key=>focused.dataset[key]!==undefined);
       const value=field&&focused.dataset[field],selection=focused?.selectionStart;
       hud();
+      renderMascotShop();
       if (panelType==='todo') renderTodos();
       if (panelType==='help') renderHelp();
       if (panelType==='summary') {
@@ -424,7 +525,7 @@
       const lead=state.members.find(member=>member.id===state.assignments[task?.id]);
       handoff={since:now,next,lead,fromX:position.x,fromY:position.y,
         toX:next?zones.indexOf(next)*zoneWidth+36:(zones.length-1)*zoneWidth+266,stage};
-      panelType='';overlay.hidden=true;held.clear();pointers.clear();
+      unmountModule();panelType='';overlay.hidden=true;overlay.classList.remove('street-module-overlay');held.clear();pointers.clear();
       canvas.setAttribute('aria-label','分組小鎮街道：交接中');
     }
     // 場景控制從鍵盤或手機按鈕共用入口。
@@ -437,7 +538,8 @@
       }
       const point = nearest();
       if (!point) return;
-      if (point.kind==='setup') openPanel('setup');
+      if (point.kind==='arcade'||point.kind==='shop') openPanel(point.kind);
+      else if (point.kind==='setup') openPanel('setup');
       else if (point.kind==='todo') openPanel('todo');
       else if (point.kind==='box') deliver(point);
       else if (point.kind==='pet') feedPet();
@@ -456,6 +558,7 @@
       const editing = event.target.closest?.('input,select,textarea');
       if (raw==='Escape') { if (panelType) closePanel(); else hideDialog(); return; }
       if (panelType || editing) return;
+      if(raw==='a'&&!event.repeat&&nearest()){event.preventDefault();interact();return;}
       if (dir) { event.preventDefault(); held.add(dir); if(!event.repeat)move(16); }
       if ((raw===' ' || raw==='Enter') && !event.repeat && !event.target.closest?.('button,a')) { event.preventDefault(); interact(); }
     }
@@ -473,7 +576,10 @@
 
     // 處理手機互動與取消鍵。
     function click(event) {
+      const accessory=event.target.closest('[data-mascot-buy]')?.dataset.mascotBuy;
+      if(accessory)void buyMascot(accessory);
       const action = event.target.closest('[data-street]')?.dataset.street;
+      if(panelType==='shop'&&(action==='shop-avatar'||action==='shop-mascot')){shopTab=action.slice(5);renderShop();}
       if (action==='use') interact();
       if (action==='back') { if (panelType) closePanel(); else hideDialog(); }
       if (action==='help' && api.state().step==='B' && api.state().stage!==null && !handoff) openPanel('help');
@@ -641,6 +747,7 @@
     window.addEventListener('blur',releaseControls);
     window.addEventListener('keydown',key);window.addEventListener('keyup',key);
     window.addEventListener('ga:game',hud);
+    window.addEventListener('ga:reward',rewardReceived);
     el.addEventListener('click',click);
     el.addEventListener('change',change);
     for(const event of ['pointerdown','pointerup','pointercancel','lostpointercapture']) el.addEventListener(event,pointer);
@@ -651,6 +758,7 @@
       playHandoff,
       unmount() {
         mounted=false;
+        unmountModule();
         savePosition();
         cancelAnimationFrame(animation);
         observer?.disconnect();
@@ -658,6 +766,7 @@
         window.removeEventListener('blur',releaseControls);
         window.removeEventListener('keydown',key);window.removeEventListener('keyup',key);
         window.removeEventListener('ga:game',hud);
+        window.removeEventListener('ga:reward',rewardReceived);
         el.removeEventListener('click',click);
         el.removeEventListener('change',change);
         for(const event of ['pointerdown','pointerup','pointercancel','lostpointercapture']) el.removeEventListener(event,pointer);

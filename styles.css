@@ -222,3 +222,16 @@ header { position:relative; }
 .ga-wear-stock { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--s2); }
 .ga-wear-product { display:grid; gap:var(--s1); }
 .ga-wear-product canvas { display:block; margin:auto; image-rendering:pixelated; }
+
+/* 街道零件以全螢幕像素面板顯示，離開後保留街道位置。 */
+.street-module-overlay { padding:0; }
+.street-module-overlay .street-panel { width:100%; height:100dvh; max-height:100dvh; padding:var(--s4); }
+.street-module-header { position:sticky; top:0; z-index:1; background:var(--paper)!important; padding-bottom:var(--s3)!important; }
+.street-module-header button { margin-left:auto; }
+.street-module-body { max-width:800px; margin:var(--s4) auto; }
+.street-module-body canvas { image-rendering:pixelated; max-width:100%; }
+.deadline-board { width:100%; background:var(--night); }
+.deadline-level-options,.deadline-controls,.deadline-end-controls { display:flex; flex-wrap:wrap; gap:var(--s3); margin:var(--s3) 0; }
+.deadline-game button { padding:var(--s3); min-height:44px; border:2px solid var(--ink); background:var(--paper); color:var(--ink); box-shadow:var(--pixel-edge); font:inherit; }
+.deadline-game button:disabled { opacity:.6; }
+.street-module-overlay [aria-pressed="true"] { background:var(--gold); }
