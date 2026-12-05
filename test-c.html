@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Part C 獨立測試頁（破冰＋聊天室）</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="top">
+        <span id="coin-display" style="font-weight:bold;">金幣：0</span>
+        <button class="btn-ghost" id="btn-reset">重設測試資料</button>
+      </div>
+      <h1>Part C 破冰＋聊天室測試</h1>
+    </header>
+    <main>
+      <div id="test-chat-root" data-group-number="1"></div>
+    </main>
+    <div id="toast" role="status" hidden></div>
+  </div>
+
+  <!-- 依規格第 8 節載入必要資料與 Part C 模組 -->
+  <script src="data/roles.js"></script>
+  <script src="data/questions.js"></script>
+  <script src="data/students.js"></script>
+  <script src="data/tasks.js"></script>
+  <script src="data/items.js"></script>
+  <script src="game/core.js"></script>
+  <script src="game/icebreaker.js"></script>
+  <script src="game/chat.js"></script>
+
+  <script>
+    // 補上 app.js 原本會提供的 memberAvatar 對照函式供單獨測試使用
+    if (!window.memberAvatar) {
+      window.memberAvatar = function (id) {
+        if (id === "me") return window.Game.get().avatar;
+        const idx = parseInt(id.replace(/\D/g, ""), 10) || 1;
+        const skins = window.ITEMS.filter(i => i.category === "skin");
+        const outfits = window.ITEMS.filter(i => i.category === "outfit");
+        return Object.assign({}, window.DEFAULT_AVATAR, {
+          skin: skins[idx % skins.length]?.id || window.DEFAULT_AVATAR.skin,
+          outfit: outfits[idx % outfits.length]?.id || window.DEFAULT_AVATAR.outfit
+        });
+      };
+    }
+
+    // 測試用假組員（含使用者本人 me）
+    const testMembers = [
+      { id: "me", name: "你", roles: ["CO", "IMP"] },
+      window.STUDENTS[0],
+      window.STUDENTS[1],
+      window.STUDENTS[2],
+      window.STUDENTS[3]
+    ];
+
+    const coinEl = document.getElementById("coin-display");
+    const toastEl = document.getElementById("toast");
+
+    function updateCoins() {
+      coinEl.textContent = "金幣：" + window.Game.get().coins;
+    }
+
+    window.addEventListener("ga:game", updateCoins);
+    window.addEventListener("ga:reward", (e) => {
+      toastEl.textContent = "+" + e.detail.amount + " 金幣（" + e.detail.type + "）";
+      toastEl.hidden = false;
+      setTimeout(() => { toastEl.hidden = true; }, 2200);
+    });
+
+    document.getElementById("btn-reset").onclick = () => {
+      window.Game.reset();
+      updateCoins();
+      location.reload();
+    };
+
+    updateCoins();
+    window.mountChat(document.getElementById("test-chat-root"), testMembers);
+  </script>
+</body>
+</html>
