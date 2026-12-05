@@ -44,7 +44,7 @@ function readState() {
   }
 }
 const flow = {user:null, classroom:null, member:null, roster:[], profiles:[], groupRows:[],
-  view:'home', loaded:false, busy:false, error:'', subscriptions:[], generation:0};
+  view:'home', loaded:false, busy:false, redirecting:false, classChoices:[], error:'', subscriptions:[], generation:0};
 let state=initialState(), answerTimer, toastTimer;
 let taskDraft=null, taskErrors={}, restoringTasks=false;
 // 保存目前資料。
@@ -785,47 +785,89 @@ function refreshClass() {
 }
 // 載入班級並先訂閱再查詢，避免初始化時漏掉更新。
 async function openClass(classroom) {
-  unsubscribeClass();
-  flow.classroom = classroom;
-  flow.error = '';
-  sessionStorage.setItem('ga_active_class_'+flow.user.id, classroom.id);
-  const generation = flow.generation;
-  for (const [table, filter] of [['classes',{id:classroom.id}], ['class_members',{class_id:classroom.id}], ['groups',{class_id:classroom.id}]]) {
-    const cancel = await Store.subscribe(table, filter, scheduleClassRefresh);
-    if (generation !== flow.generation) { cancel(); return; }
-    flow.subscriptions.push(cancel);
+  const wasLoaded=flow.loaded;flow.loaded=false;
+  try {
+    leaveClassView();
+    flow.classroom = classroom;
+    flow.classChoices = [classroom,...flow.classChoices.filter(item=>item.id!==classroom.id)];
+    flow.error = '';
+    sessionStorage.setItem('ga_active_class_'+flow.user.id, classroom.id);
+    const generation = flow.generation;
+    for (const [table, filter] of [['classes',{id:classroom.id}], ['class_members',{class_id:classroom.id}], ['groups',{class_id:classroom.id}]]) {
+      const cancel = await Store.subscribe(table, filter, scheduleClassRefresh);
+      if (generation !== flow.generation) { cancel(); return; }
+      flow.subscriptions.push(cancel);
+    }
+    await refreshClass();
+    state = {...readState(), groups:state.groups};
+    if (flow.member) {
+      state.answers = flow.member.answers || [];
+      state.result = state.answers.length === questions.length && state.answers.every((answer,index) => questions[index].options[answer])
+        ? scoreQuiz(state.answers) : null;
+      state.quizStarted = state.quizStarted || state.answers.length > 0;
+      if (!state.result) state.question = Math.min(state.answers.length, questions.length-1);
+    }
+    if (flow.classroom.status === 'grouped') {
+      const rememberedTab = sessionStorage.getItem('ga_active_tab_'+flow.user.id+'_'+classroom.id);
+      location.hash = ['quiz','group','chat','tasks','avatar'].includes(rememberedTab) ? rememberedTab : flow.member?.avatar?.saved ? 'tasks' : 'group';
+    }
+    else if (!isTeacher() && !flow.member?.ready) location.hash = 'quiz';
+  } finally {
+    flow.loaded=wasLoaded;render();
   }
-  await refreshClass();
-  state = {...readState(), groups:state.groups};
-  if (flow.member) {
-    state.answers = flow.member.answers || [];
-    state.result = state.answers.length === questions.length && state.answers.every((answer,index) => questions[index].options[answer])
-      ? scoreQuiz(state.answers) : null;
-    state.quizStarted = state.quizStarted || state.answers.length > 0;
-    if (!state.result) state.question = Math.min(state.question, state.answers.length, questions.length-1);
-  }
-  if (flow.classroom.status === 'grouped') {
-    if (!['quiz','group','chat','tasks','avatar'].includes(location.hash.slice(1))) location.hash = 'group';
-  }
-  else if (!isTeacher() && !flow.member?.ready) location.hash = 'quiz';
-  render();
 }
-// 回復本分頁的班級；沒有暫存時尋找此帳號最近的班級。
-async function restoreFlow() {
+// 切班前保存個人進度並卸載舊班級的畫面和訂閱。
+function leaveClassView() {
+  if(flow.classroom)save();
+  if(street){street.unmount();street=null;}
+  if(closeChat){closeChat();closeChat=null;}
+  if(closeAvatarEditor){closeAvatarEditor();closeAvatarEditor=null;}
+  stopIcebreaker();stopWork();unsubscribeClass();clearTimeout(answerTimer);
+  flow.classroom=null;flow.member=null;flow.roster=[];flow.profiles=[];flow.groupRows=[];
+  state=initialState();resetTaskEditor();window.Game.setMembers([],null);
+}
+// 同一帳號的全部班級去重；登入時多班必選，重新整理則恢復已選班級。
+async function restoreFlow(chooseClass = false) {
   flow.loaded = false;
-  flow.user = await Store.currentUser();
-  await window.Game.initialize(flow.user);
-  await watchNotifications();
-  if (flow.user) {
-    const remembered = sessionStorage.getItem('ga_active_class_'+flow.user.id);
-    const memberships = await Store.list('class_members', {user_id:flow.user.id});
-    const owned = await Store.list('classes', {teacher_id:flow.user.id});
-    const candidates = [...owned, ...(await Promise.all(memberships.map(member => Store.get('classes',member.class_id)))).filter(Boolean)];
-    const classroom = candidates.find(item => item.id === remembered) || candidates.sort((a,b) => b.created_at.localeCompare(a.created_at))[0];
-    if (classroom) await openClass(classroom);
+  try {
+    const googleReturn = sessionStorage.getItem('ga_google_pending') === 'true';
+    sessionStorage.removeItem('ga_google_pending');
+    flow.user = await Store.currentUser();
+    await window.Game.initialize(flow.user);
+    await watchNotifications();
+    flow.classChoices=[];
+    if (flow.user) {
+      const remembered = sessionStorage.getItem('ga_active_class_'+flow.user.id);
+      const memberships = await Store.list('class_members', {user_id:flow.user.id});
+      const owned = await Store.list('classes', {teacher_id:flow.user.id});
+      const candidates = [...owned, ...(await Promise.all(memberships.map(member => Store.get('classes',member.class_id)))).filter(Boolean)];
+      flow.classChoices = [...new Map(candidates.map(item=>[item.id,item])).values()]
+        .sort((a,b)=>b.created_at.localeCompare(a.created_at));
+      const classroom = flow.classChoices.find(item=>item.id===remembered);
+      if(flow.classChoices.length>1 && (chooseClass || googleReturn || !classroom)) flow.view='choose';
+      else if(classroom || flow.classChoices[0]) await openClass(classroom || flow.classChoices[0]);
+      else flow.view='home';
+    }
+  } finally {
+    flow.loaded = true;
+    render();
   }
-  flow.loaded = true;
-  render();
+}
+// Google 按鈕只啟動轉址；失敗時恢復按鈕，讓使用者可重試。
+async function loginWithGoogle() {
+  flow.redirecting=true;render();
+  sessionStorage.setItem('ga_google_pending','true');
+  try { await Store.signInWithGoogle(); }
+  catch(error){
+    flow.redirecting=false;sessionStorage.removeItem('ga_google_pending');render();throw error;
+  }
+}
+// 以伺服器讀回的清單選班，不接受任意傳入的班級資料。
+async function selectClass(id) {
+  const classroom=flow.classChoices.find(item=>item.id===id);
+  if(!classroom)throw new Error('找不到這個班級，重新登入後再試');
+  await quizQueue;await workOperations.catch(()=>{});await window.Game.idle();
+  flow.view='home';await openClass(classroom);
 }
 // 保存測驗草稿，等待寫入後才允許準備分組。
 function persistQuiz() {
@@ -947,6 +989,7 @@ function renderEntry() {
   el.hidden = !gated;
   document.querySelector('#account').hidden = !flow.user;
   document.querySelector('#nickname').textContent = flow.user?.display_name || '';
+  document.querySelector('#choose-class').hidden = !flow.user || !flow.classChoices.length;
   renderBell();
   document.querySelector('#reset').hidden = !flow.user || isTeacher();
   document.querySelector('nav').hidden = gated;
@@ -957,10 +1000,16 @@ function renderEntry() {
   document.querySelector('#step').textContent = classroom?.name || '';
   let title = '登入', html = '';
   if (!flow.loaded) { title='載入中'; html='<p>正在讀取資料…</p>'; }
-  else if (!flow.user) html=`<form data-flow="signin" class="card stack"><label>暱稱<input id="display-name" type="text" autocomplete="nickname"></label><button class="btn-primary">登入</button>${button('用 Google 登入','google','btn-secondary')}</form>`;
+  else if (!flow.user) html=`<div class="card stack login-card"><button type="button" class="btn-primary google-signin" data-action="google" ${flow.redirecting?'disabled':''}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.6 12.2c0-.7-.1-1.4-.2-2.1H12v4h5.4c-.3 1.3-1 2.3-2 3-1 .7-2 1-3.4 1a6.1 6.1 0 1 1 0-12.2c1.5 0 2.8.5 3.8 1.5l3-3A10.3 10.3 0 1 0 12 22c5.9 0 9.6-4.1 9.6-9.8Z"/></svg>
+    <span>${flow.redirecting?'正在跳轉到 Google⋯':'用 Google 登入'}</span></button>
+    ${window.CONFIG.ALLOW_GUEST===true?`<hr><form data-flow="signin" class="stack"><h2>訪客登入（測試用）</h2><label>暱稱<input id="display-name" type="text" autocomplete="nickname" ${flow.redirecting?'disabled':''}></label><button class="btn-secondary" ${flow.redirecting?'disabled':''}>登入</button></form>`:''}</div>`;
   else if (!classroom) {
     title = '班級首頁';
-    if (flow.view === 'create') {
+    if (flow.view === 'choose') {
+      title='選擇班級';
+      html='<div class="stack">'+flow.classChoices.map(item=>`<button type="button" class="btn-secondary class-choice" data-class-id="${esc(item.id)}"><strong>${esc(item.name)}</strong><span>${item.teacher_id===flow.user.id?'老師':'學生'} · ${esc(item.code)}</span></button>`).join('')+button('建立或加入其他班級','flow-home','btn-ghost')+'</div>';
+    } else if (flow.view === 'create') {
       title='建立班級';
       html=`<form data-flow="create" class="card stack"><label>班級名稱<input id="class-name" type="text"></label><label>班級人數 N<input id="class-size" type="number" min="2" max="60" value="21"></label><label>組數 G<input id="group-count" type="number" min="1" max="60" value="4"></label><label class="todo"><input id="demo-fill" type="checkbox">用假同學補滿人數（demo）</label><button class="btn-primary">建立班級</button>${button('返回','flow-home','btn-ghost')}</form>`;
     } else if (flow.view === 'join') {
@@ -998,7 +1047,7 @@ document.addEventListener('submit',function(event) {
   void runFlow(async () => {
     if (form.dataset.flow === 'signin') {
       await Store.signIn(document.querySelector('#display-name').value);
-      await restoreFlow();
+      await restoreFlow(true);
     } else if (form.dataset.flow === 'create') await createClass();
     else await joinClass();
   });
@@ -1013,6 +1062,7 @@ function render() {
   const tab = isTeacher() ? 'group' : avatar?'avatar':tabs.some(([id])=>id===requested)?requested:requested==='avatar'?'group':'quiz';
   const current = avatar?'tasks':tab;
   activeTab = tab;
+  if(flow.user && flow.classroom)sessionStorage.setItem('ga_active_tab_'+flow.user.id+'_'+flow.classroom.id,tab);
   tabs.forEach(([id]) => document.getElementById(id).hidden=id!==tab);
   document.querySelector('#step').textContent = `步驟 ${tabs.findIndex(([id])=>id===current)+1} / 4`;
   document.querySelector('#title').textContent = {quiz:'團隊角色測驗',group:'互補分組',chat:'組員聊天',tasks:'分組小鎮街道',avatar:'捏你的小人'}[tab];
@@ -1027,7 +1077,10 @@ function render() {
 // 處理按鈕與測驗作答。
 document.addEventListener('click',function(event){
 const action=event.target.closest('[data-action]')?.dataset.action;
-if(action==='google'){event.preventDefault();toast('Google 登入將在正式版開放');return;}
+if(action==='google'){event.preventDefault();if(!flow.redirecting)void runFlow(loginWithGoogle);return;}
+const classId=event.target.closest('[data-class-id]')?.dataset.classId;
+if(classId){void runFlow(()=>selectClass(classId));return;}
+if(action==='choose-class'){void runFlow(async()=>{await quizQueue;await workOperations.catch(()=>{});await window.Game.idle();leaveClassView();flow.view='choose';location.hash='';render();});return;}
 if(action?.startsWith('flow-')){event.preventDefault();flow.view=action.slice(5);flow.error='';render();return;}
 if(action==='signout'){
   void runFlow(async()=>{await quizQueue;await workOperations.catch(()=>{});await window.Game.idle();clearTimeout(answerTimer);
@@ -1039,7 +1092,7 @@ if(action==='signout'){
     stopNotifications();
     stopWork();
     await Store.signOut();unsubscribeClass();window.Game.stop();
-    flow.user=null;flow.classroom=null;flow.member=null;flow.roster=[];flow.groupRows=[];flow.view='home';
+    flow.user=null;flow.classroom=null;flow.member=null;flow.roster=[];flow.groupRows=[];flow.classChoices=[];flow.redirecting=false;flow.view='home';
     state=initialState();resetTaskEditor();location.hash='';render();});return;
 }
 if(action==='early'){void runFlow(async()=>{await startGrouping(true);await refreshClass();});return;}
@@ -1099,6 +1152,10 @@ window.addEventListener('ga:reward',function(event) {
       if (elapsed<1 && coins.isConnected) requestAnimationFrame(bounce);
     });
   }
+});
+// 從 Google 返回上一頁時，恢復可重試的登入按鈕。
+window.addEventListener('pageshow',event=>{
+  if(event.persisted&&flow.redirecting){flow.redirecting=false;flow.busy=false;sessionStorage.removeItem('ga_google_pending');render();}
 });
 // 隨網址更新目前分頁。
 window.addEventListener('hashchange',function(){clearTimeout(answerTimer);render();});

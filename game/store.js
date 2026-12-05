@@ -101,6 +101,7 @@
     }
     // 以去除首尾空白的暱稱建立或取得本機帳號。
     async function signIn(displayName) {
+      if (window.CONFIG.ALLOW_GUEST === false) throw new Error('訪客登入已關閉，請使用 Google 登入');
       if (typeof displayName !== 'string' || !displayName.trim()) throw new Error('暱稱不可空白');
       const name = displayName.trim();
       await locked('profiles', () => {
@@ -111,6 +112,8 @@
       });
       return currentUser();
     }
+    // 本機模式沒有 OAuth 後端。
+    async function signInWithGoogle() { throw new Error('本機模式不支援 Google 登入'); }
     // 只登出此分頁，不刪除帳號與其他資料。
     async function signOut() { sessionStorage.removeItem(sessionKey); }
     // 查詢全部符合條件的資料。
@@ -237,16 +240,21 @@
         return saved;
       });
     }
-    return {signIn, signOut, currentUser, list, get, insert, update, remove, updateIf, subscribe, claimReward, purchaseItem, saveAvatar};
+    return {signIn, signInWithGoogle, signOut, currentUser, list, get, insert, update, remove, updateIf, subscribe, claimReward, purchaseItem, saveAvatar};
   }
 
   // ===== Supabase 模式 =====
   // 建立以 Supabase 資料表與即時同步為後端的資料層。
   function createSupabaseStore() {
     if (!window.supabase?.createClient) throw new Error('尚未載入 Supabase 套件');
+    // 在套件清理 OAuth 回傳網址前保留失敗原因，不保存 token。
+    const callbackUrl = new URL(window.location.href);
+    const callbackParams = new URLSearchParams(callbackUrl.hash.slice(1));
+    let callbackError = callbackUrl.searchParams.get('error_description') || callbackParams.get('error_description') ||
+      callbackUrl.searchParams.get('error') || callbackParams.get('error');
     // 用 sessionStorage 保存登入，同一台電腦的不同分頁可以是不同的人。
     const client = window.supabase.createClient(window.CONFIG.SUPABASE_URL, window.CONFIG.SUPABASE_ANON_KEY,
-      {auth:{storage:window.sessionStorage, persistSession:true}});
+      {auth:{storage:window.sessionStorage, persistSession:true, flowType:"pkce", detectSessionInUrl:true}});
 
     // 把 Supabase 的錯誤轉成 Error，訊息包含 Supabase 回傳的 message。
     function fail(error, action) {
@@ -263,25 +271,67 @@
       }
       return query;
     }
-    // 取得目前登入的帳號 id，沒登入回傳空值。
-    async function sessionUserId() {
-      const {data, error} = await client.auth.getSession();
-      if (error) fail(error, '讀取登入狀態');
-      return data.session?.user?.id || null;
+    // Google 身分由 Auth 提供，訪客不套用 Google 網域限制。
+    function isGoogle(user) {
+      return user.app_metadata?.provider === 'google' || user.identities?.some(identity => identity.provider === 'google');
     }
-    // 讀目前的登入狀態與暱稱，沒登入回傳空值。
+    // 等套件自動處理 OAuth 回傳，再確認帳號與個人資料。
     async function currentUser() {
-      const id = await sessionUserId();
-      if (!id) return null;
-      const {data, error} = await client.from('profiles').select('*').eq('id', id).maybeSingle();
+      const {data:auth, error:authError} = await client.auth.getSession();
+      if (callbackError) {
+        const message = callbackError; callbackError = null;
+        const url = new URL(window.location.href);
+        for (const key of ['error','error_code','error_description']) url.searchParams.delete(key);
+        if (new URLSearchParams(url.hash.slice(1)).has('error')) url.hash = '';
+        window.history.replaceState(null, '', url.href);
+        throw new Error('Google 登入失敗：' + message);
+      }
+      if (authError) fail(authError, '讀取登入狀態');
+      let user = auth.session?.user;
+      if (!user) return null;
+      if (isGoogle(user)) {
+        const {data, error} = await client.auth.getUser();
+        if (error) fail(error, '確認 Google 帳號');
+        user = data.user;
+        if (!user) throw new Error('找不到 Google 登入帳號，請重新登入');
+        const email = user.email || '';
+        const domain = (window.CONFIG.ALLOWED_DOMAIN || '').trim().toLowerCase();
+        if (domain && email.slice(email.lastIndexOf('@') + 1).toLowerCase() !== domain) {
+          await signOut();
+          throw new Error('請使用 @' + window.CONFIG.ALLOWED_DOMAIN + ' 的信箱登入');
+        }
+        const metadata = user.user_metadata || {};
+        const name = metadata.full_name || metadata.name || email.split('@')[0];
+        const {data:profile, error:profileError} = await client.from('profiles')
+          .upsert({id:user.id, email, display_name:name}, {onConflict:'id'}).select().single();
+        if (profileError) fail(profileError, '儲存 Google 個人資料');
+        return {id:profile.id, email:profile.email, display_name:profile.display_name};
+      }
+      if (window.CONFIG.ALLOW_GUEST === false) {
+        await signOut();
+        throw new Error('訪客登入已關閉，請使用 Google 登入');
+      }
+      const {data, error} = await client.from('profiles').select('*').eq('id', user.id).maybeSingle();
       if (error) fail(error, '讀取使用者');
       return data ? {id:data.id, email:data.email, display_name:data.display_name} : null;
     }
+    // 回到目前頁面的路徑，不把查詢參數或分頁送入 OAuth。
+    async function signInWithGoogle() {
+      const redirect = new URL(window.location.href);
+      redirect.search = ''; redirect.hash = '';
+      const {data, error} = await client.auth.signInWithOAuth({provider:'google', options:{redirectTo:redirect.href}});
+      if (error) fail(error, 'Google 登入');
+      return data;
+    }
     // 沒登入時以匿名帳號登入，再寫入暱稱。
     async function signIn(displayName) {
+      if (window.CONFIG.ALLOW_GUEST === false) throw new Error('訪客登入已關閉，請使用 Google 登入');
       if (typeof displayName !== 'string' || !displayName.trim()) throw new Error('暱稱不可空白');
       const name = displayName.trim();
-      let id = await sessionUserId();
+      const {data:auth, error:authError} = await client.auth.getSession();
+      if (authError) fail(authError, '讀取登入狀態');
+      if (auth.session?.user && isGoogle(auth.session.user)) return currentUser();
+      let id = auth.session?.user?.id;
       if (!id) {
         const {data, error} = await client.auth.signInAnonymously();
         if (error) fail(error, '登入');
@@ -294,7 +344,7 @@
     }
     // 登出此分頁的帳號。
     async function signOut() {
-      const {error} = await client.auth.signOut();
+      const {error} = await client.auth.signOut({scope:'local'});
       if (error) fail(error, '登出');
     }
     // 查詢全部符合條件的資料，依建立時間由舊到新。
@@ -387,7 +437,7 @@
       if (error) fail(error, '儲存遊戲資料（請確認已套用 game-sync.sql）');
       return data;
     }
-    return {signIn, signOut, currentUser, list, get, insert, update, remove, updateIf, subscribe,
+    return {signIn, signInWithGoogle, signOut, currentUser, list, get, insert, update, remove, updateIf, subscribe,
       claimReward:(type,key)=>gameRpc('ga_claim_reward',{p_type:type,p_key:key}),
       purchaseItem:item=>gameRpc('ga_purchase_item',{p_item:item}),
       saveAvatar:(member,avatar)=>gameRpc('ga_save_avatar',{p_member:member,p_avatar:avatar})};
@@ -397,7 +447,7 @@
   // 後端設定錯誤時，每個函式都以 Promise rejection 回報。
   function createBrokenStore(error) {
     const reject = async () => { throw error; };
-    return {signIn:reject, signOut:reject, currentUser:reject, list:reject, get:reject,
+    return {signIn:reject, signInWithGoogle:reject, signOut:reject, currentUser:reject, list:reject, get:reject,
       insert:reject, update:reject, remove:reject, updateIf:reject, subscribe:reject,
       claimReward:reject, purchaseItem:reject, saveAvatar:reject};
   }

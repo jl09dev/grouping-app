@@ -235,3 +235,10 @@ header { position:relative; }
 .deadline-game button { padding:var(--s3); min-height:44px; border:2px solid var(--ink); background:var(--paper); color:var(--ink); box-shadow:var(--pixel-edge); font:inherit; }
 .deadline-game button:disabled { opacity:.6; }
 .street-module-overlay [aria-pressed="true"] { background:var(--gold); }
+
+/* Google 與測試訪客入口共用既有像素介面。 */
+.google-signin { display:flex; align-items:center; justify-content:center; gap:var(--s3); }
+.google-signin svg { width:24px; height:24px; flex:none; stroke:none; }
+.login-card hr { width:100%; border:0; border-top:2px solid var(--ink); margin:var(--s3) 0; }
+.class-choice { display:grid; gap:var(--s1); text-align:left; }
+.class-choice span { font-size:13px; }
