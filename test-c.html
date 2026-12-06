@@ -11,11 +11,15 @@
     <header>
       <div class="top">
         <span id="coin-display" style="font-weight:bold;">金幣：0</span>
-        <button class="btn-ghost" id="btn-reset">重設測試資料</button>
+        <div>
+          <button class="btn-ghost" id="btn-test-ib">單測破冰（含 onDone）</button>
+          <button class="btn-ghost" id="btn-reset">重設測試資料</button>
+        </div>
       </div>
       <h1>Part C 破冰＋聊天室測試</h1>
     </header>
     <main>
+      <div id="standalone-ib-slot"></div>
       <div id="test-chat-root" data-group-number="1"></div>
     </main>
     <div id="toast" role="status" hidden></div>
@@ -32,7 +36,41 @@
   <script src="game/chat.js"></script>
 
   <script>
-    // 補上 app.js 原本會提供的 memberAvatar 對照函式供單獨測試使用
+    // 本地測試用輕量 Store 模擬（對應新版 chat.js 的 Store.list / subscribe / insert）
+    if (!window.Store) {
+      const mockRows = [
+        {
+          id: "msg-welcome",
+          group_id: 1,
+          user_id: "fake-s01",
+          text: "嗨！歡迎來到第 1 組，先破冰認識一下吧～",
+          created_at: new Date().toISOString()
+        }
+      ];
+      const listeners = [];
+      window.Store = {
+        async list(table, filter) {
+          return mockRows.filter(r => !filter || r.group_id === filter.group_id);
+        },
+        async subscribe(table, filter, cb) {
+          listeners.push(cb);
+          return () => {
+            const idx = listeners.indexOf(cb);
+            if (idx >= 0) listeners.splice(idx, 1);
+          };
+        },
+        async insert(table, payload) {
+          const row = Object.assign({
+            id: "msg-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+            created_at: new Date().toISOString()
+          }, payload);
+          mockRows.push(row);
+          listeners.forEach(cb => cb({ type: "insert", row }));
+          return row;
+        }
+      };
+    }
+
     if (!window.memberAvatar) {
       window.memberAvatar = function (id) {
         if (id === "me") return window.Game.get().avatar;
@@ -46,17 +84,21 @@
       };
     }
 
-    // 測試用假組員（含使用者本人 me）
+    const meUser = { id: "me", name: "你", roles: ["CO", "IMP"] };
+    // 假組員 id 加上 fake- 前綴，讓新版 chat.js 啟用自動依角色回覆
     const testMembers = [
-      { id: "me", name: "你", roles: ["CO", "IMP"] },
-      window.STUDENTS[0],
-      window.STUDENTS[1],
-      window.STUDENTS[2],
-      window.STUDENTS[3]
+      meUser,
+      ...window.STUDENTS.slice(0, 4).map(s => Object.assign({}, s, { id: "fake-" + s.id }))
     ];
 
     const coinEl = document.getElementById("coin-display");
     const toastEl = document.getElementById("toast");
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.hidden = false;
+      setTimeout(() => { toastEl.hidden = true; }, 2200);
+    }
 
     function updateCoins() {
       coinEl.textContent = "金幣：" + window.Game.get().coins;
@@ -64,10 +106,19 @@
 
     window.addEventListener("ga:game", updateCoins);
     window.addEventListener("ga:reward", (e) => {
-      toastEl.textContent = "+" + e.detail.amount + " 金幣（" + e.detail.type + "）";
-      toastEl.hidden = false;
-      setTimeout(() => { toastEl.hidden = true; }, 2200);
+      showToast("+" + e.detail.amount + " 金幣（" + e.detail.type + "）");
     });
+
+    // 單獨測試 mountIcebreaker(el, members, onDone)
+    document.getElementById("btn-test-ib").onclick = () => {
+      const state = window.Game.get();
+      state.icebreakerDone = false;
+      window.Game.save();
+      const slot = document.getElementById("standalone-ib-slot");
+      window.mountIcebreaker(slot, testMembers, () => {
+        showToast("✅ onDone() 回呼已成功觸發！");
+      });
+    };
 
     document.getElementById("btn-reset").onclick = () => {
       window.Game.reset();
@@ -76,7 +127,10 @@
     };
 
     updateCoins();
-    window.mountChat(document.getElementById("test-chat-root"), testMembers);
+    window.mountChat(document.getElementById("test-chat-root"), testMembers, {
+      groupId: 1,
+      user: meUser
+    });
   </script>
 </body>
 </html>

@@ -21,6 +21,24 @@
     { statements: ["我小時候學過鋼琴", "我喜歡看推理懸疑小說", "我每天晚上九點準時睡覺"], fakeIndex: 2 }
   ];
 
+  // 將 3 句話隨機打亂順序，並同步更新假話的位置索引
+  function buildShuffledQuiz(rawQuiz) {
+    const items = rawQuiz.statements.map((text, idx) => ({
+      text,
+      isFake: idx === rawQuiz.fakeIndex
+    }));
+    for (let i = items.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const temp = items[i];
+      items[i] = items[j];
+      items[j] = temp;
+    }
+    return {
+      statements: items.map(item => item.text),
+      fakeIndex: items.findIndex(item => item.isFake)
+    };
+  }
+
   // 取得角色名稱與特質描述
   function getRoleInfo(roleCode) {
     const roles = window.ROLES || {};
@@ -44,8 +62,8 @@
     return "擁有獨特專長的組員";
   }
 
-  // 掛載破冰遊戲到指定容器 el，members 為組員陣列（含 me）
-  function mountIcebreaker(el, members) {
+  // 掛載破冰遊戲到指定容器 el，members 為組員陣列（含 me），完成時呼叫 onDone()
+  function mountIcebreaker(el, members, onDone) {
     const game = window.Game;
     const state = game.get();
     const list = Array.isArray(members) && members.length ? members : [{ id: "me", name: "你", roles: ["PL"] }];
@@ -60,13 +78,13 @@
     let myTruths = ["", "", ""];
     let myFakeIdx = 2;
     let lieStep = "input"; // "input" | "guess_teammate"
-    let teammatePick = null;
     let teammateFeedback = "";
     let frameId = null;
 
-    // 挑選一位組員當兩真一假的出題示範
+    // 每次出題都隨機打亂組員的兩真一假順序
     const sampleMate = teammates[0] || list[0];
-    const sampleData = DEFAULT_TRUTHS_LIE[sampleMate.id] || FALLBACK_POOL[0];
+    const rawSampleData = DEFAULT_TRUTHS_LIE[sampleMate.id] || FALLBACK_POOL[0];
+    let sampleData = buildShuffledQuiz(rawSampleData);
 
     el.innerHTML = [
       '<article class="card icebreaker-box" style="background:#F6E7C1;border:2px solid #3B2615;color:#3B2615;padding:12px;margin-bottom:12px;">',
@@ -133,8 +151,9 @@
           guessIndex = 0;
           guessFeedback = "";
           lieStep = "input";
-          teammatePick = null;
           teammateFeedback = "";
+          // 重玩時重新隨機洗牌兩真一假順序
+          sampleData = buildShuffledQuiz(rawSampleData);
           canvas.style.display = "block";
           render();
         };
@@ -242,6 +261,8 @@
               body.querySelector("#ib-lie-err").textContent = "請把三句話都填寫完整喔！";
               return;
             }
+            // 進入猜組員假話前，再次確保選項已隨機打亂
+            sampleData = buildShuffledQuiz(rawSampleData);
             lieStep = "guess_teammate";
             render();
           };
@@ -273,6 +294,7 @@
                   game.reward("icebreakerDone", null, true);
                   stage = 4;
                   render();
+                  if (typeof onDone === "function") onDone();
                 }, 800);
               } else {
                 teammateFeedback = "🤔 這句是真的喔，再猜另一句！";
