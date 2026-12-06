@@ -1,5 +1,8 @@
 @font-face { font-family:"Cubic 11"; src:url("assets/fonts/Cubic_11.woff2") format("woff2"); font-display:swap; }
 :root {
+  --notification-red:#C62828;
+  --c-bg:#F5F5F5; --c-surface:#FFFFFF; --c-subtle:#EDEDED;
+  --c-border:#E0E0E0; --c-border-strong:#BDBDBD; --c-text:#111111;
   --grass:#8CC56B; --grass-dark:#5E9E4B; --leaf:#3F7A3A;
   --path:#E8D7A8; --path-dark:#CDB67E; --wood:#A0643C; --wood-dark:#6B3F24;
   --roof:#C9503A; --roof-dark:#8E3324; --stone:#B8B2A7; --water:#5BB4D9;
@@ -69,6 +72,8 @@ input[type="checkbox"] { accent-color:var(--wood-dark); }
 .task-top,.task-editor-options { display:flex; gap:var(--s2); align-items:center; }
 .task-top { justify-content:space-between; }
 .task-top h3 { overflow-wrap:anywhere; }
+.task-updated { animation:task-updated 1.2s ease-out; }
+@keyframes task-updated { 0%,45% { outline:3px solid var(--c-text); } 100% { outline:3px solid transparent; } }
 .task-top > button,.effort { flex-shrink:0; }
 .task-editor-options { flex-wrap:wrap; }
 .task-editor fieldset { min-width:0; margin:0; padding:0; border:0; }
@@ -83,6 +88,18 @@ input[type="checkbox"] { accent-color:var(--wood-dark); }
 #toast { position:fixed; z-index:8; bottom:76px; left:50%; transform:translateX(-50%); width:max-content; max-width:calc(100% - 32px); padding:var(--s3); background:var(--paper); box-shadow:var(--pixel-edge); text-align:center; }
 canvas { image-rendering:pixelated; }
 [hidden] { display:none !important; }
+
+/* 班級入口獨立使用灰階，不影響原測驗與分組結果。 */
+#entry { color:var(--c-text); background:var(--c-bg); padding:var(--s4); }
+#entry .card { background:var(--c-surface); border:1px solid var(--c-border); box-shadow:none; }
+#entry .btn-primary { background:var(--c-text); color:var(--c-surface); box-shadow:none; }
+#entry .btn-secondary { background:var(--c-surface); border:1px solid var(--c-border-strong); box-shadow:none; }
+#entry .btn-ghost { color:var(--c-text); }
+#entry input[type="text"],#entry input[type="number"] { width:100%; min-height:44px; background:var(--c-surface); border:1px solid var(--c-border-strong); padding:var(--s2); }
+#entry input[type="checkbox"] { accent-color:var(--c-text); }
+#entry .class-code { font-size:32px; letter-spacing:var(--s1); overflow-wrap:anywhere; }
+.account-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:var(--s1); }
+#nickname { overflow-wrap:anywhere; }
 
 /* 換裝屋 */
 .avatar-editor-layout { display:grid; grid-template-columns:112px minmax(0,1fr); gap:var(--s2); margin-bottom:var(--s4); }
@@ -102,6 +119,8 @@ canvas { image-rendering:pixelated; }
 .chat-entry > div { max-width:82%; padding:var(--s1) var(--s2); background:var(--paper-dark); overflow-wrap:anywhere; }
 .chat-entry p { margin:0; }
 .chat-entry strong { font-size:13px; }
+.chat-entry time { display:block; font-size:12px; }
+.chat-status:empty { display:none; }
 .chat-mine { justify-content:flex-end; }
 .chat-mine > div { background:var(--gold); }
 .chat-system { justify-content:center; font-size:13px; }
@@ -109,6 +128,15 @@ canvas { image-rendering:pixelated; }
 .chat-compose input { min-height:44px; margin:0; }
 .chat-reactions { display:flex; flex-wrap:wrap; gap:var(--s2); }
 .chat-reactions button { min-width:44px; padding:var(--s2); }
+
+/* 通知鈴鐺與清單 */
+header { position:relative; }
+#notification-bell { position:relative; padding-inline:var(--s2); }
+#notification-count { position:absolute; top:0; right:0; min-width:20px; border-radius:999px; padding-inline:var(--s1); background:var(--notification-red); color:var(--c-surface); font-size:12px; }
+#notifications-panel { position:absolute; top:100%; right:var(--s2); left:var(--s2); z-index:7; max-height:60vh; overflow:auto; padding:var(--s4); border:1px solid var(--c-border-strong); background:var(--c-surface); color:var(--c-text); }
+.notification-item { display:grid; width:100%; gap:var(--s1); text-align:left; background:var(--c-surface); border:0; border-bottom:1px solid var(--c-border); overflow-wrap:anywhere; }
+.notification-item time { font-size:12px; }
+.notification-unread { background:var(--c-bg); font-weight:700; }
 
 /* 分工街道佔滿標題與底部分頁之間的格線區域 */
 .app:has(#tasks:not([hidden]) .street-frame) {
@@ -186,3 +214,31 @@ canvas { image-rendering:pixelated; }
   .street-message { bottom:172px; }
 }
 
+/* 新版角色的原尺寸預覽與商店，沿用主程式色票。 */
+.avatar-editor-layout { display:block; }
+.avatar-editor-layout > canvas { position:static; width:100%; height:auto; image-rendering:pixelated; }
+.avatar-color-options,.ga-wear-bar { display:flex; flex-wrap:wrap; gap:var(--s2); margin-bottom:var(--s3); }
+.ga-wear-preview { display:block; width:100%; height:auto; image-rendering:pixelated; }
+.ga-wear-stock { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--s2); }
+.ga-wear-product { display:grid; gap:var(--s1); }
+.ga-wear-product canvas { display:block; margin:auto; image-rendering:pixelated; }
+
+/* 街道零件以全螢幕像素面板顯示，離開後保留街道位置。 */
+.street-module-overlay { padding:0; }
+.street-module-overlay .street-panel { width:100%; height:100dvh; max-height:100dvh; padding:var(--s4); }
+.street-module-header { position:sticky; top:0; z-index:1; background:var(--paper)!important; padding-bottom:var(--s3)!important; }
+.street-module-header button { margin-left:auto; }
+.street-module-body { max-width:800px; margin:var(--s4) auto; }
+.street-module-body canvas { image-rendering:pixelated; max-width:100%; }
+.deadline-board { width:100%; background:var(--night); }
+.deadline-level-options,.deadline-controls,.deadline-end-controls { display:flex; flex-wrap:wrap; gap:var(--s3); margin:var(--s3) 0; }
+.deadline-game button { padding:var(--s3); min-height:44px; border:2px solid var(--ink); background:var(--paper); color:var(--ink); box-shadow:var(--pixel-edge); font:inherit; }
+.deadline-game button:disabled { opacity:.6; }
+.street-module-overlay [aria-pressed="true"] { background:var(--gold); }
+
+/* Google 與測試訪客入口共用既有像素介面。 */
+.google-signin { display:flex; align-items:center; justify-content:center; gap:var(--s3); }
+.google-signin svg { width:24px; height:24px; flex:none; stroke:none; }
+.login-card hr { width:100%; border:0; border-top:2px solid var(--ink); margin:var(--s3) 0; }
+.class-choice { display:grid; gap:var(--s1); text-align:left; }
+.class-choice span { font-size:13px; }

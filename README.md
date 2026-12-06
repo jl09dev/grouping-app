@@ -26,11 +26,12 @@
 | 分支 | 負責人 | 負責的部分 |
 |---|---|---|
 | `dev1-avatar` | A | 捏小人、商店 |
-| `dev2-street` | B | 像素街道 |
-| `dev3-chat` | C | 破冰遊戲、聊天室 |
-| `dev4-minigame` | D | 糞 game、整合、測試 |
+| `dev2-street` | B | 地圖素材包 |
+| `dev3-chat` | C | 破冰遊戲 |
+| `dev4-minigame` | D | 糞 game |
+| `main` | 芊禕 | 後端、聊天室、像素街道、整合、上線 |
 
 1. 每個人只在自己的分支工作，只改 `docs/GAME_SPEC.md` 第 1 節規定的檔案
 2. 開始工作前先執行 `git pull origin main`
-3. 做完一個功能就發 Pull Request 到 `main`，由 D 合併
+3. 做完一個功能就發 Pull Request 到 `main`，由芊禕合併
 4. 不准直接 push 到 `main`

@@ -20,7 +20,7 @@ function paintPortraits() {
   document.querySelectorAll('[data-portrait]').forEach(canvas => {
     const member = canvas.closest('.member');
     const index = member ? Array.from(member.parentElement.querySelectorAll('.member')).indexOf(member) : -1;
-    const id = index < 0 ? 'role-'+canvas.dataset.portrait : group[index].id;
+    const id = index < 0 ? 'role-'+canvas.dataset.portrait : group[index]?.id;
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0,0,16,16);
     window.drawAvatar(ctx,window.memberAvatar(id),8,16);
@@ -31,7 +31,7 @@ function initialState(){return {answers:[],result:null,quizStarted:false,questio
 // 讀取保存資料。
 function readState() {
   try {
-    const saved = JSON.parse(localStorage.getItem('ga_state') || '{}');
+    const saved = JSON.parse(sessionStorage.getItem(viewKey()) || '{}');
     const restored = {...initialState(),...saved};
     if (saved.meetingDone === undefined && restored.step === 'B' && restored.currentStage &&
         !(restored.teamTasks ?? copyTaskTemplate()).some(task => task.stage === restored.currentStage && restored.assignments[task.id] === 'me')) {
@@ -43,10 +43,14 @@ function readState() {
     return initialState();
   }
 }
-let state=readState(), answerTimer, toastTimer;
+const flow = {user:null, classroom:null, member:null, roster:[], profiles:[], groupRows:[],
+  view:'home', loaded:false, busy:false, redirecting:false, classChoices:[], error:'', subscriptions:[], generation:0};
+let state=initialState(), answerTimer, toastTimer;
 let taskDraft=null, taskErrors={}, restoringTasks=false;
 // 保存目前資料。
-function save(){try{localStorage.setItem('ga_state',JSON.stringify(state));}catch{toast('瀏覽器無法保存資料');}}
+function save(){try{const {teamTasks,assignments,checks,currentStage,...view}=state;sessionStorage.setItem(viewKey(),JSON.stringify(view));}catch{toast('瀏覽器無法保存資料');}}
+// 畫面進度依使用者與班級隔離，正式資料一律經由 Store 保存。
+function viewKey(){return `ga_view_${flow.user?.id || 'guest'}_${flow.classroom?.id || 'home'}`;}
 // 顯示兩秒提示。
 function toast(message){const el=document.querySelector('#toast');el.textContent=message;el.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.hidden=true,2000);}
 // 建立文字按鈕。
@@ -77,21 +81,23 @@ function empty(message,label,target,symbol){return `<div class="empty">${icon(sy
 // 根據答案計分並按原始角色順序處理同分。
 function scoreQuiz(answers){const scores=Object.fromEntries(roles.map(r=>[r.id,0]));questions.forEach((q,i)=>{const option=q.options[answers[i]];if(option)scores[option.role]++;});const sorted=roles.slice().sort((a,b)=>scores[b.id]-scores[a.id]||roles.indexOf(a)-roles.indexOf(b));return {scores,myRoles:sorted.slice(0,scores[sorted[2].id]>=2?3:2).map(r=>r.id)};}
 // 顯示測驗流程與結果。
-function renderQuiz(){const el=document.querySelector('#quiz');if(state.result){const {scores,myRoles}=state.result;el.innerHTML='<h2>你的團隊角色</h2>'+myRoles.map((id,i)=>{const r=role(id);return `<article class="card">${rolePortrait(id,i===0?120:56,r.name.slice(-1))}<small>${i===0?'主要角色':'次要角色'}</small><div class="${i===0?'role-name':''}">${r.name}</div><small>${r.en}</small><p>${r.desc}</p><p class="muted">提醒：${r.watchOut}</p></article>`;}).join('')+`<p>你屬於：${categories[role(myRoles[0]).category]}</p><div class="card"><h2>9 種角色分數</h2>${roles.slice().sort((a,b)=>scores[b.id]-scores[a.id]||roles.indexOf(a)-roles.indexOf(b)).map(r=>`<div class="score"><span>${r.name}</span><div class="bar ${myRoles.includes(r.id)?'':'other'}"><span style="width:${scores[r.id]/4*100}%"></span></div><span>${scores[r.id]}</span></div>`).join('')}</div><div class="stack">${button('重新作答','restart','btn-secondary')}${button('加入班級分組','go-group')}</div>`;return;}
+function renderQuiz(){const el=document.querySelector('#quiz');if(state.result){const {scores,myRoles}=state.result;el.innerHTML='<h2>你的團隊角色</h2>'+myRoles.map((id,i)=>{const r=role(id);return `<article class="card">${rolePortrait(id,i===0?120:56,r.name.slice(-1))}<small>${i===0?'主要角色':'次要角色'}</small><div class="${i===0?'role-name':''}">${r.name}</div><small>${r.en}</small><p>${r.desc}</p><p class="muted">提醒：${r.watchOut}</p></article>`;}).join('')+`<p>你屬於：${categories[role(myRoles[0]).category]}</p><div class="card"><h2>9 種角色分數</h2>${roles.slice().sort((a,b)=>scores[b.id]-scores[a.id]||roles.indexOf(a)-roles.indexOf(b)).map(r=>`<div class="score"><span>${r.name}</span><div class="bar ${myRoles.includes(r.id)?'':'other'}"><span style="width:${scores[r.id]/4*100}%"></span></div><span>${scores[r.id]}</span></div>`).join('')}</div><div class="stack">${button('重新作答','restart','btn-secondary')}${button('準備分組','ready')}</div>`;return;}
 if(!state.quizStarted){el.innerHTML=`<div class="card"><h2>團隊角色測驗</h2><p>12 題情境題，約 3 分鐘。沒有對錯，選最像你的做法。</p><p class="muted">角色分類參考 Belbin 團隊角色理論</p></div>${button('開始測驗','start')}`;return;}
 const n=state.question,q=questions[n];el.innerHTML=`${n>0?button(icon('back')+' 上一題','previous','btn-ghost'):''}<p class="muted">第 ${n+1} 題，共 ${questions.length} 題</p><div class="progress"><span style="width:${(n+1)/questions.length*100}%"></span></div><h2>${esc(q.text)}</h2><div class="stack">${q.options.map((o,i)=>`<button class="option ${state.answers[n]===i?'selected':''}" data-answer="${i}" aria-pressed="${state.answers[n]===i}">${esc(o.text)}</button>`).join('')}</div>`;}
 // ===== 分組 =====
 // 按不同主角色種子與補缺分數進行確定性分組。
-function formGroups(input,groupSize){if(!input.length)return [];const count=Math.max(1,Math.floor(input.length/groupSize));const capacities=Array.from({length:count},(_,i)=>groupSize+Math.floor((input.length-count*groupSize)/count)+(i<(input.length-count*groupSize)%count?1:0));const remaining=input.slice().sort(compareIds),groups=Array.from({length:count},()=>[]),seedRoles=new Set();groups.forEach(g=>{const seed=remaining.find(s=>!seedRoles.has(s.roles[0]))||remaining[0];g.push(seed);seedRoles.add(seed.roles[0]);remaining.splice(remaining.indexOf(seed),1);});while(remaining.length){groups.forEach((g,i)=>{if(g.length>=capacities[i]||!remaining.length)return;const coverage=new Set(g.flatMap(s=>s.roles)),types=new Set([...coverage].map(id=>role(id).category));
+function formGroups(input,groupSize,groupCount){if(!input.length)return [];const count=Math.min(input.length,Math.max(1,groupCount ?? Math.floor(input.length/groupSize)));const capacities=Array.from({length:count},(_,i)=>Math.floor(input.length/count)+(i<input.length%count?1:0));const remaining=input.slice().sort(compareIds),groups=Array.from({length:count},()=>[]),seedRoles=new Set();groups.forEach(g=>{const seed=remaining.find(s=>!seedRoles.has(s.roles[0]))||remaining[0];g.push(seed);seedRoles.add(seed.roles[0]);remaining.splice(remaining.indexOf(seed),1);});while(remaining.length){groups.forEach((g,i)=>{if(g.length>=capacities[i]||!remaining.length)return;const coverage=new Set(g.flatMap(s=>s.roles)),types=new Set([...coverage].map(id=>role(id).category));
 // 計算候選學生相對於目前組別的補缺分數。
 const points=s=>s.roles.reduce((sum,id)=>sum+(coverage.has(id)?-2:10)+(types.has(role(id).category)?0:5),0);remaining.sort((a,b)=>points(b)-points(a)||compareIds(a,b));g.push(remaining.shift());});}return groups;}
 // 計算組別角色及類型涵蓋。
 function coverage(group){const ids=new Set(group.flatMap(m=>m.roles));return {roles:ids.size,types:new Set([...ids].map(id=>role(id).category))};}
 // 產生同組原因。
-function explanation(group){const c=coverage(group);return group.map(m=>`${m.name}負責${role(m.roles[0]).short}，`).join('')+`合起來涵蓋 ${c.roles} 種角色、${c.types.size} 種類型。`+(c.types.size<3?`這組比較少${Object.keys(categories).filter(k=>!c.types.has(k)).map(k=>categories[k]).join('、')}，分工時要特別注意。`:'');}
+function explanation(group){const c=coverage(group);return group.map(m=>`${esc(m.name)}負責${role(m.roles[0]).short}，`).join('')+`合起來涵蓋 ${c.roles} 種角色、${c.types.size} 種類型。`+(c.types.size<3?`這組比較少${Object.keys(categories).filter(k=>!c.types.has(k)).map(k=>categories[k]).join('、')}，分工時要特別注意。`:'');}
 // 顯示老師設定與分組結果。
-function renderGroup(){const el=document.querySelector('#group');if(!state.result){el.innerHTML=empty('先完成測驗，才能加入分組','去做測驗','quiz','people');return;}const group=members(),c=coverage(group),recommended=c.roles>=6?'vertical':'parallel',method=state.method||recommended;el.innerHTML=`<div class="card"><div class="row"><h2>老師端：開班設定</h2><span class="tag">示範</span></div><p>全班 ${students.length+1} 人（含你）</p><label>每組人數<select id="group-size">${[4,5,6].map(n=>`<option ${state.groupSize===n?'selected':''}>${n}</option>`).join('')}</select></label><div class="section-gap">${button(state.groups.length?'重新分組':'一鍵分組','form')}</div></div>`;
-if(!group.length)return;el.innerHTML+=`<article class="card"><small>我的組別</small><h2>第 ${state.groups.indexOf(group)+1} 組</h2>${group.map(m=>`<div class="member">${rolePortrait(m.roles[0],40,m.name.slice(-1),m.id==='me'?'avatar me':'avatar')}<div><strong>${esc(m.name)}</strong><div>${tags(m.roles)}</div></div></div>`).join('')}<p class="section-gap">角色涵蓋 ${c.roles} / 9・類型涵蓋 ${c.types.size} / 3</p><h3>為什麼你們同一組？</h3><p>${explanation(group)}</p><h3>推薦的分工方式</h3><div class="row">${['vertical','parallel'].map(k=>button((k==='vertical'?'垂直分工':'平行分工')+(recommended===k?' <span class="tag">推薦</span>':''),'method-'+k,'btn-secondary '+(method===k?'selected':''))).join('')}</div><p class="section-gap">${method==='vertical'?'你們的角色差異大，適合依流程分段，每段交給最擅長的人。':'你們的角色比較相近，適合每人負責一塊、同時進行，最後再整合。'}</p></article><h2 class="section-gap">所有組別</h2>${state.groups.map((g,i)=>{const cv=coverage(g);return `<div class="card"><h3>第 ${i+1} 組・${g.length} 人</h3><p>${g.map(m=>m.name).join('、')}</p><small>角色涵蓋 ${cv.roles} / 9・類型涵蓋 ${cv.types.size} / 3</small></div>`;}).join('')}${button('開始組隊','go-avatar')}`;}
+function renderGroup(){const el=document.querySelector('#group');
+if(flow.classroom?.status !== 'grouped') {el.innerHTML=empty('先完成測驗，才能加入分組','去做測驗','quiz','people');return;}
+if(isTeacher()){el.innerHTML=allGroups();return;}
+const group=members(),c=coverage(group),recommended=c.roles>=6?'vertical':'parallel',method=state.method||recommended;el.innerHTML='';if(!group.length)return;el.innerHTML+=`<article class="card"><small>我的組別</small><h2>第 ${state.groups.indexOf(group)+1} 組</h2>${group.map(m=>`<div class="member">${rolePortrait(m.roles[0],40,m.name.slice(-1),m.id==='me'?'avatar me':'avatar')}<div><strong>${esc(m.name)}</strong><div>${tags(m.roles)}</div></div></div>`).join('')}<p class="section-gap">角色涵蓋 ${c.roles} / 9・類型涵蓋 ${c.types.size} / 3</p><h3>為什麼你們同一組？</h3><p>${explanation(group)}</p><h3>推薦的分工方式</h3><div class="row">${['vertical','parallel'].map(k=>button((k==='vertical'?'垂直分工':'平行分工')+(recommended===k?' <span class="tag">推薦</span>':''),'method-'+k,'btn-secondary '+(method===k?'selected':''))).join('')}</div><p class="section-gap">${method==='vertical'?'你們的角色差異大，適合依流程分段，每段交給最擅長的人。':'你們的角色比較相近，適合每人負責一塊、同時進行，最後再整合。'}</p></article><h2 class="section-gap">所有組別</h2>${state.groups.map((g,i)=>{const cv=coverage(g);return `<div class="card"><h3>第 ${i+1} 組・${g.length} 人</h3><p>${g.map(m=>esc(m.name)).join('、')}</p><small>角色涵蓋 ${cv.roles} / 9・類型涵蓋 ${cv.types.size} / 3</small></div>`;}).join('')}${button('開始組隊','go-avatar')}`;}
 // ===== 分工 =====
 // 複製範本與巢狀陣列，讓每組可以獨立編輯。
 function copyTaskTemplate() {
@@ -110,21 +116,15 @@ function checkAssignments(taskList,assignments,group){const missing=taskList.fil
 function checkRows(messages){return messages.map(m=>`<div class="check-row"><span class="status-icon ${m.ok?'done':''}">${icon(m.ok?'check':'warn')}</span><span>${esc(m.text)}</span></div>`).join('');}
 // 找出目前階段的本人任務或協助事項。
 function stageGuide() {
-  const ownTasks = state.teamTasks.filter(t => t.stage === state.currentStage && state.assignments[t.id] === 'me');
-  const items = ownTasks.map(task => ({task, steps:task.steps}));
-  if (!items.length) items.push({task:null, steps:stageGuides[state.currentStage].helperSteps});
-
-  let total = 0;
-  const checked = state.checks[state.currentStage] || [];
-  const groups = items.map(({task,steps}) => ({
-    task,
-    steps:steps.map(text => {
-      const index = total++;
-      return {index,text,checked:checked[index] === true};
-    })
-  }));
-  const completed = groups.reduce((count, group) => count + group.steps.filter(step => step.checked).length, 0);
-  return {groups,total,completed};
+  const ownTasks = (state.teamTasks || []).filter(task => task.stage === state.currentStage)
+    .sort((a,b)=>Number(state.assignments[b.id]==='me')-Number(state.assignments[a.id]==='me'));
+  let index = 0;
+  const groups = ownTasks.map(task => ({task,steps:task.steps.map((text,stepIndex) => ({
+    index:index++,stepIndex,taskId:task.id,text,
+    checked:work.checks.some(check => check.task_id === task.id && check.step_index === stepIndex)
+  }))}));
+  const total=groups.reduce((sum,group)=>sum+group.steps.length,0);
+  return {groups,total,completed:groups.reduce((sum,group)=>sum+group.steps.filter(step=>step.checked).length,0)};
 }
 // 依任務順序列出當階段的負責人。
 function stageOwners(stageId, group) {
@@ -132,7 +132,14 @@ function stageOwners(stageId, group) {
   return [...owners].map(id => group.find(m => m.id === id)?.name).filter(Boolean).join('、');
 }
 // 按相關角色與目前負擔逐個指派任務。
-function suggest(){const group=members(),assigned={},loads=Object.fromEntries(group.map(m=>[m.id,0]));state.teamTasks.forEach(t=>{const fit=group.filter(m=>m.roles.some(id=>t.fitRoles.includes(id)));const pool=(fit.length?fit:group).slice().sort((a,b)=>loads[a.id]-loads[b.id]||compareIds(a,b));assigned[t.id]=pool[0].id;loads[pool[0].id]+=t.effort;});state.assignments=assigned;state.error='';save();render();}
+function suggest(){
+  void runWork(async()=>{
+    const group=members(),assigned={},loads=Object.fromEntries(group.map(m=>[m.id,0]));
+    state.teamTasks.forEach(t=>{const fit=group.filter(m=>m.roles.some(id=>t.fitRoles.includes(id)));const pool=(fit.length?fit:group).slice().sort((a,b)=>loads[a.id]-loads[b.id]||compareIds(a,b));assigned[t.id]=pool[0].id;loads[pool[0].id]+=t.effort;});
+    for(const [id,owner] of Object.entries(assigned))await writeTask(id,{assignee_id:storeUserId(owner)});
+    state.error='';
+  });
+}
 // 關閉任務編輯並清除尚未儲存的輸入。
 function resetTaskEditor() {
   taskDraft = null;
@@ -169,12 +176,13 @@ function taskEditor() {
 function taskCard(task,group) {
   if (taskDraft?.id === task.id) return taskEditor();
   const fits = group.filter(m => m.roles.some(id => task.fitRoles.includes(id)));
-  return `<article class="card"><div class="task-top">
+  return `<article class="card ${work.flashes.has(task.id)?'task-updated':''}" data-task-card="${esc(task.id)}"><div class="task-top">
     <h3>${esc(task.name)}${task.customized ? ' <span class="tag">已自訂</span>' : ''}</h3>
     <span class="effort" aria-label="工作量 ${task.effort}">${'●'.repeat(task.effort)}</span>
     ${button('編輯','task-edit-'+task.id,'btn-ghost')}
-    </div><p class="muted">適合：${task.fitRoles.map(id => `<span class="tag role-chip">${rolePortrait(id,24,role(id).name.slice(-1))} ${role(id).name}</span>`).join('')} → ${fits.map(m => m.name).join('、') || '組內暫無符合角色'}</p>
-    <label>認領任務<select data-task="${task.id}"><option value="">未認領</option>${group.map(m => `<option value="${m.id}" ${state.assignments[task.id] === m.id ? 'selected' : ''}>${m.name}</option>`).join('')}</select></label></article>`;
+    </div><p class="muted">適合：${task.fitRoles.map(id => `<span class="tag role-chip">${rolePortrait(id,24,role(id).name.slice(-1))} ${role(id).name}</span>`).join('')} → ${fits.map(m => esc(m.name)).join('、') || '組內暫無符合角色'}</p>
+    <p>負責人：${esc(group.find(member=>member.id===state.assignments[task.id])?.name || '未認領')}</p>
+    <label>認領任務<select data-task="${task.id}"><option value="">未認領</option>${group.map(m => `<option value="${m.id}" ${state.assignments[task.id] === m.id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label></article>`;
 }
 // 顯示各階段的任務、恢復確認和即時分工檢查。
 function taskSetup(group) {
@@ -190,7 +198,7 @@ function taskSetup(group) {
     ${button('開始專案','project')}`;
 }
 // 驗證任務草稿並將合法資料存進本組清單。
-function commitTaskDraft() {
+async function commitTaskDraft() {
   const {id,stage,effort,fitRoles} = taskDraft;
   const name = taskDraft.name.trim();
   const steps = taskDraft.steps.map(step => step.trim());
@@ -204,23 +212,25 @@ function commitTaskDraft() {
   if (Object.keys(taskErrors).length) return;
 
   const existing = state.teamTasks.find(task => task.id === id);
-  const task = {id,stage,name,effort,fitRoles,steps};
+  const changes={name,stage,effort,fit_roles:[...fitRoles],steps:[...steps]};
   if (existing) {
-    const changed = existing.stage !== stage || existing.name !== name || existing.effort !== effort ||
-      JSON.stringify(existing.steps) !== JSON.stringify(steps) ||
-      existing.fitRoles.length !== fitRoles.length || fitRoles.some(roleId => !existing.fitRoles.includes(roleId));
-    if (changed) state.teamTasks[state.teamTasks.indexOf(existing)] = {...task,customized:true};
+    if(existing.stage!==stage||JSON.stringify(existing.steps)!==JSON.stringify(steps)){
+      await deleteTaskChecks(id);changes.delivered_at=null;
+    }
+    await writeTask(id,changes);
   } else {
-    let index = 1;
-    while (state.teamTasks.some(item => item.id === `custom-${index}`)) index++;
-    state.teamTasks.push({...task,id:`custom-${index}`,customized:true});
+    let stamp=Date.now();
+    for(let attempt=0;attempt<5;attempt++,stamp++){
+      const taskId=work.groupId+'-custom-'+stamp;
+      try{await Store.insert('tasks',{id:taskId,group_id:work.groupId,...changes,assignee_id:null,delivered_at:null});break;}
+      catch(error){if(!await Store.get('tasks',taskId)||attempt===4)throw error;}
+    }
   }
   state.error = '';
   resetTaskEditor();
-  save();
 }
 // 套用任務編輯、刪除、恢復或編輯欄位的按鈕操作。
-function handleTaskAction(action) {
+async function handleTaskAction(action) {
   if (state.step !== 'A' || !state.teamTasks) return;
   if (action.startsWith('task-edit-') || action.startsWith('task-new-')) {
     if (taskDraft) {
@@ -242,18 +252,18 @@ function handleTaskAction(action) {
   if (action === 'task-restore') restoringTasks = true;
   else if (action === 'task-cancel-restore') restoringTasks = false;
   else if (action === 'task-confirm-restore' && restoringTasks) {
-    state.teamTasks = copyTaskTemplate();
-    state.assignments = {};
+    const rows=await Store.list('tasks',{group_id:work.groupId});
+    for(const task of rows){await deleteTaskChecks(task.id);await Store.remove('tasks',task.id);}
+    await seedTaskTemplate(work.groupId);
     state.error = '';
     resetTaskEditor();
-    save();
   } else if (taskDraft) {
-    if (action === 'task-save') commitTaskDraft();
+    if (action === 'task-save') await commitTaskDraft();
     else if (action === 'task-cancel') resetTaskEditor();
     else if (action === 'task-delete') {
       if (taskDraft.id !== null) {
-        state.teamTasks = state.teamTasks.filter(task => task.id !== taskDraft.id);
-        delete state.assignments[taskDraft.id];
+        await deleteTaskChecks(taskDraft.id);
+        await Store.remove('tasks',taskDraft.id);
         state.error = '';
         save();
       }
@@ -282,60 +292,222 @@ document.addEventListener('input',function(event) {
     if (checked) taskDraft.fitRoles.push(dataset.draftRole);
   }
 });
-let street;
-// 保存相同的待辦勾選，供街道和舊存檔共用。
-function setStreetCheck(index,checked) {
-  const stage = state.currentStage;
-  if (!state.checks[stage]) state.checks[stage] = [];
-  state.checks[stage][index] = checked;
-  save();
+let street, icebreaker;
+// 離開分工或切換帳號時，清理尚未完成的破冰零件。
+function stopIcebreaker(){
+  const previous=icebreaker;
+  icebreaker=null;
+  previous?.close?.();
 }
-// 完成交接後保存進入的階段。
-function setStreetStage(stage) {
-  state.currentStage = stage;
-  state.checks = {};
-  state.uploaded = false;
-  state.meetingDone = false;
-  state.error = '';
-  save();
+// 首次進入分工時等待選配的破冰遊戲，完成紀錄交給 Game 保存。
+function showIcebreaker(el,group){
+  if(window.Game.get().icebreakerDone || typeof window.mountIcebreaker!=='function')return false;
+  if(icebreaker)return true;
+  const session={userId:flow.user.id,groupId:flow.member.group_id,close:null};
+  icebreaker=session;
+  el.innerHTML='<div class="pixel-panel" data-icebreaker></div>';
+  try{
+    const close=window.mountIcebreaker(el.querySelector('[data-icebreaker]'),group,()=>{
+      if(icebreaker!==session || flow.user?.id!==session.userId || flow.member?.group_id!==session.groupId)return;
+      window.Game.get().icebreakerDone=true;
+      window.Game.save();
+      stopIcebreaker();
+      renderTasks();
+    });
+    if(typeof close==='function'){
+      if(icebreaker===session)session.close=close;
+      else close();
+    }
+  }catch(error){
+    stopIcebreaker();
+    el.textContent='破冰遊戲暫時無法開啟，重新進入分工後再試';
+    toast(error.message);
+  }
+  return true;
+}
+// 購物扣款由 Game 處理；已購配件可重新套用，寫入失敗時可重試。
+async function equipMascot(itemId){
+  const item=window.MASCOT.accessories.find(item=>item.id===itemId);
+  if(!item)throw new Error('找不到這個配件');
+  const groupId=work.groupId,userId=flow.user.id;
+  if(item.price && !await window.Game.buy(item.id) && !window.Game.get().owned.includes(item.id)){
+    toast('還差 '+Math.max(0,item.price-window.Game.get().coins)+' 金幣');return false;
+  }
+  if(work.groupId!==groupId || flow.user?.id!==userId)return false;
+  if(!await Store.update('groups',groupId,{mascot_accessory:item.id}))throw new Error('配件尚未套用，請再試一次');
+  return true;
+}
+// 保存待辦到小組資料表。
+async function setStreetCheck(index,checked) {
+  const step=stageGuide().groups.flatMap(group=>group.steps).find(item=>item.index===index);
+  if(!step)return false;
+  const task=work.rows.find(row=>row.id===step.taskId);
+  if(!task||task.delivered_at)throw new Error('已交付的任務不能修改待辦');
+  const id=step.taskId+'-'+step.stepIndex;
+  if(checked){
+    try{await Store.insert('todo_checks',{id,task_id:step.taskId,step_index:step.stepIndex,checked_by:flow.user.id,checked_at:new Date().toISOString()});}
+    catch(error){if(!await Store.get('todo_checks',id))throw error;}
+  }else await Store.remove('todo_checks',id);
+  await refreshWork();return true;
 }
 // 啟動街道或更新其任務編輯面板。
-function renderTasks() {
-  const el = document.querySelector('#tasks'), group = members();
-  if (activeTab !== 'tasks' || !group.length) {
-    if (street) {
-      street.unmount();
-      street = null;
-    }
-    if (activeTab === 'tasks') el.innerHTML = empty('分組完成後，就能開始分工','去分組','group','list');
+function renderTasks(){
+  const el=document.querySelector('#tasks'),group=members();
+  if(activeTab!=='tasks'||!group.length){
+    if(street){street.unmount();street=null;}
+    stopIcebreaker();
+    stopWork();
+    if(activeTab==='tasks')el.innerHTML=empty('分組完成後，就能開始分工','去分組','group','list');
     return;
   }
-  if (!state.teamTasks) {
-    state.teamTasks = copyTaskTemplate();
-    save();
+  if(work.groupId!==flow.member.group_id){
+    el.innerHTML='<div class="card" role="status">正在讀取小組進度…</div>';
+    void watchWork(flow.member.group_id).catch(showFlowError);return;
   }
-  if (!street) {
-    street = window.mountStreet(el,{
-      state: () => ({stage:state.currentStage, step:state.step, meetingDone:state.meetingDone, members:members(), role:role(state.result.myRoles[0]).name,
-        tasks:state.teamTasks, assignments:state.assignments}),
-      setup: () => taskSetup(members()),
-      guide: stageGuide,
-      meeting: () => { state.meetingDone=true;save(); },
-      assignments: () => {
-        const index=state.currentStage===null?stages.length:stages.findIndex(item=>item.id===state.currentStage);
-        return state.teamTasks.map(task=>{
-          const owner=members().find(m=>m.id===state.assignments[task.id]);
-          const stage=stages.findIndex(item=>item.id===task.stage);
-          return {name:task.name,owner:owner?.name,mine:owner?.id==='me',status:stage<index?'已完成':stage===index?'進行中':'未開始'};
-        });
-      },
-      check: setStreetCheck,
-      setStage: setStreetStage,
-      paint: paintPortraits,
-      toast,
-      esc
+  if(!work.ready)return;
+  if(showIcebreaker(el,group))return;
+  if(!street){
+    street=window.mountStreet(el,{
+      state:()=>({stage:state.currentStage,step:state.step,meetingDone:state.meetingDone,members:members(),
+        role:role(state.result.myRoles[0]).name,tasks:state.teamTasks,assignments:state.assignments,mascot:work.group.mascot_form,mascotAccessory:work.group.mascot_accessory}),
+      setup:()=>work.seeding?'<p role="status">正在建立任務…</p>':taskSetup(members()),
+      prepare:()=>runWork(ensureTasks),guide:stageGuide,
+      meeting:()=>{state.meetingDone=true;save();},
+      assignments:()=>state.teamTasks.map(task=>({name:task.name,
+        owner:members().find(member=>member.id===state.assignments[task.id])?.name,
+        mine:state.assignments[task.id]==='me',status:task.delivered_at?'已完成':task.stage===state.currentStage?'進行中':'未開始'})),
+      check:(index,checked)=>runWork(()=>setStreetCheck(index,checked)),
+      buyMascot:id=>runWork(()=>equipMascot(id)),
+      deliver:()=>runWork(deliverTasks),paint:paintPortraits,toast,esc
     });
-  } else street.refresh();
+  }else street.refresh();
+}
+// ===== 小組分工資料同步 =====
+const work={groupId:null,group:null,rows:[],checks:[],ready:false,seeding:false,generation:0,
+  subscriptions:[],flashes:new Map(),localWrites:new Map()};
+let workQueue=Promise.resolve(),workOperations=Promise.resolve(),workRefreshTimer,flashTimer;
+// 本人畫面仍用 me，資料表一律寫真實帳號或假同學的 user_id。
+function storeUserId(id){return id==='me'?flow.user.id:id || null;}
+// 離開街道時取消訂閱，正在建立的訂閱回來後也會立即取消。
+function stopWork(){
+  if(!work.groupId)return;
+  work.generation++;work.subscriptions.forEach(cancel=>cancel());work.subscriptions=[];
+  work.groupId=null;work.group=null;work.ready=false;work.seeding=false;work.rows=[];work.checks=[];
+  work.flashes.clear();work.localWrites.clear();clearTimeout(workRefreshTimer);clearTimeout(flashTimer);
+}
+// 記錄自己的更新，讓遠端提示只閃在其他人的畫面。
+async function writeTask(id,changes){
+  work.localWrites.set(id,changes);
+  const row=await Store.update('tasks',id,changes);
+  if(!row)throw new Error('任務已被移除，重新讀取後再試');
+  return row;
+}
+// 刪除指定任務的所有待辦，兼容 local 模式沒有外鍵連動刪除。
+async function deleteTaskChecks(taskId){
+  for(const check of await Store.list('todo_checks',{task_id:taskId}))await Store.remove('todo_checks',check.id);
+}
+// 固定識別碼讓同組同時初始化時只會留下同一套範本。
+async function seedTaskTemplate(groupId){
+  for(const task of window.TASK_TEMPLATE){
+    const row={id:groupId+'-'+task.id,group_id:groupId,name:task.name,stage:task.stage,
+      fit_roles:[...task.fitRoles],effort:task.effort,steps:[...task.steps],assignee_id:null,delivered_at:null};
+    try{await Store.insert('tasks',row);}catch(error){if(!await Store.get('tasks',row.id))throw error;}
+  }
+}
+// 只在打開任務看板且資料表為空時建立初始任務。
+async function ensureTasks(){
+  const groupId=work.groupId;
+  if((await Store.list('tasks',{group_id:groupId})).length)return;
+  work.seeding=true;
+  try{await seedTaskTemplate(groupId);}finally{work.seeding=false;}
+}
+// 讀回任務、勾選、階段與吉祥物，共用資料不依賴個人存檔。
+function refreshWork(){
+  const generation=work.generation,groupId=work.groupId;
+  workQueue=workQueue.catch(()=>{}).then(async()=>{
+    if(!groupId||generation!==work.generation)return;
+    const [group,rows,checks]=await Promise.all([Store.get('groups',groupId),Store.list('tasks',{group_id:groupId}),Store.list('todo_checks')]);
+    if(generation!==work.generation)return;
+    if(!group)throw new Error('找不到小組進度');
+    const previous=work.group?.current_stage,ids=new Set(rows.map(row=>row.id));
+    work.group=group;work.rows=rows;work.checks=checks.filter(check=>ids.has(check.task_id));
+    state.teamTasks=rows.slice().sort((a,b)=>a.id.localeCompare(b.id)).map(row=>({
+      id:row.id,name:row.name,stage:row.stage,fitRoles:row.fit_roles,effort:row.effort,steps:row.steps,delivered_at:row.delivered_at,
+      customized:!window.TASK_TEMPLATE.some(task=>row.id===groupId+'-'+task.id&&task.name===row.name&&task.stage===row.stage&&task.effort===row.effort&&JSON.stringify(task.steps)===JSON.stringify(row.steps)&&JSON.stringify(task.fitRoles)===JSON.stringify(row.fit_roles))}));
+    state.assignments=Object.fromEntries(rows.map(row=>[row.id,row.assignee_id===flow.user.id?'me':row.assignee_id || '']));
+    state.currentStage=group.current_stage==='completed'?null:group.current_stage;
+    if(group.current_stage!=='plan'||work.checks.length||rows.some(row=>row.delivered_at))state.step='B';
+    if(taskDraft?.id&&!ids.has(taskDraft.id)){resetTaskEditor();toast('這個任務已被組員刪除');}
+    work.ready=true;
+    if(street&&previous&&previous!==group.current_stage)street.playHandoff(previous,group.current_stage);
+    if(activeTab==='tasks')renderTasks();
+  });
+  return workQueue;
+}
+// 重新讀取前合併短時間內的多個變更，刪除事件只有 id 時也能處理。
+function scheduleWorkRefresh(){
+  clearTimeout(workRefreshTimer);
+  workRefreshTimer=setTimeout(()=>{void refreshWork().catch(showFlowError);},0);
+}
+// 訂閱自己小組的任務、階段，以及收到後再比對的待辦。
+async function watchWork(groupId){
+  stopWork();work.groupId=groupId;work.ready=false;
+  const generation=work.generation;
+  try{
+    for(const [table,filter] of [['tasks',{}],['groups',{id:groupId}],['todo_checks',{}]]){
+      const cancel=await Store.subscribe(table,filter,event=>{
+        if(generation!==work.generation)return;
+        if(table==='todo_checks'&&!work.rows.some(row=>row.id===event.row.task_id)&&!work.checks.some(row=>row.id===event.row.id)&&!event.row.id?.startsWith(groupId+'-'))return;
+        if(table==='tasks'){
+          if(event.row.group_id!==groupId&&!work.rows.some(row=>row.id===event.row.id)&&!event.row.id?.startsWith(groupId+'-'))return;
+          const own=work.localWrites.get(event.row.id);
+          const local=own&&Object.entries(own).every(([key,value])=>JSON.stringify(event.row[key])===JSON.stringify(value));
+          if(local)work.localWrites.delete(event.row.id);
+          else if(event.type==='update'){
+            work.flashes.set(event.row.id,Date.now()+1400);
+            clearTimeout(flashTimer);flashTimer=setTimeout(()=>{work.flashes.clear();document.querySelectorAll('.task-updated').forEach(el=>el.classList.remove('task-updated'));},1400);
+          }
+        }
+        scheduleWorkRefresh();
+      });
+      if(generation!==work.generation){cancel();return;}
+      work.subscriptions.push(cancel);
+    }
+    await refreshWork();
+  }catch(error){if(generation===work.generation)stopWork();throw error;}
+}
+// 排隊寫入並讀回共用狀態，錯誤以 Toast 回報。
+function runWork(action){
+  const generation=work.generation;
+  const operation=workOperations.catch(()=>{}).then(async()=>{
+    if(!work.groupId||generation!==work.generation)return false;
+    const result=await action();await refreshWork();return result!==false;
+  });
+  workOperations=operation;
+  return operation.catch(error=>{toast(error.message);return false;});
+}
+// 交付箱只交付本人或假同學已勾完全部步驟的任務。
+async function deliverTasks(){
+  const groupId=work.groupId,user={...flow.user};
+  const [group,tasks,checks]=await Promise.all([Store.get('groups',groupId),Store.list('tasks',{group_id:groupId}),Store.list('todo_checks')]);
+  const current=tasks.filter(task=>task.stage===group.current_stage);
+  const candidates=current.filter(task=>!task.delivered_at&&(task.assignee_id===user.id||task.assignee_id?.startsWith('fake-')));
+  if(!candidates.length){toast('這階段沒有等待你交付的任務');return false;}
+  const completed=candidates.filter(task=>task.steps.every((_,index)=>checks.some(check=>check.task_id===task.id&&check.step_index===index)));
+  if(!completed.length)throw new Error('還有待辦沒完成，完成任務的所有步驟後才能交付');
+  for(const task of completed){
+    if(await Store.updateIf('tasks',task.id,{delivered_at:null},{delivered_at:new Date().toISOString()})&&task.assignee_id===user.id)await window.Game.reward('taskDelivered',groupId+':'+task.id,true).catch(showFlowError);
+  }
+  const updated=await Store.list('tasks',{group_id:groupId});
+  if(current.length&&updated.filter(task=>task.stage===group.current_stage).every(task=>task.delivered_at)){
+    const index=stages.findIndex(stage=>stage.id===group.current_stage),next=stages[index+1];
+    const nextId=next?.id || 'completed',form=window.MASCOT.forms[Math.min(index+1,stages.length-1)].id;
+    if(await Store.updateIf('groups',groupId,{current_stage:group.current_stage},{current_stage:nextId,mascot_form:form})){
+      await window.Game.reward('stageHandoff',groupId+':'+group.current_stage,true).catch(showFlowError);
+      const recipients=new Set(updated.filter(task=>task.stage===nextId&&task.assignee_id&&!task.assignee_id.startsWith('fake-')).map(task=>task.assignee_id));
+      for(const recipient of recipients)await Store.insert('notifications',{id:'handoff:'+groupId+':'+group.current_stage+':'+recipient,user_id:recipient,type:'handoff',text:user.display_name+' 把接力棒交給你了！現在是'+next.name+'階段',read:false});
+    }
+  }
 }
 let closeAvatarEditor;
 let activeTab;
@@ -354,6 +526,7 @@ let closeChat;
 // 只在聊天分頁掛載聊天室，離開時停止動畫。
 function renderChat(tab) {
   const el = document.querySelector('#chat');
+  publishChatPresence(tab);
   if (tab !== 'chat') {
     if (closeChat) closeChat();
     closeChat = null;
@@ -364,22 +537,536 @@ function renderChat(tab) {
     el.innerHTML = empty('分組完成後，就能跟組員聊天','去分組','group','people');
   } else if (!closeChat) {
     el.dataset.groupNumber = state.groups.indexOf(group)+1;
-    closeChat = window.mountChat(el,group);
+    const groupId = flow.member.group_id, user = {...flow.user};
+    const chatMembers = flow.roster.filter(member => member.group_id === groupId).map(member => ({
+      id:member.user_id, name:memberName(member), roles:member.roles,
+      avatarId:member.user_id === user.id ? 'me' : member.user_id
+    }));
+    closeChat = window.mountChat(el,chatMembers,{groupId,user,
+      onMessage:row => notifyChatMessage(row,user), onError:error => toast(error.message)});
+    void markChatRead().catch(showFlowError);
   }
 }
+// ===== 聊天通知與暫時分頁狀態 =====
+const presenceKey = 'ga_chat_presence_'+crypto.randomUUID();
+const presenceRequests = new Map();
+let presenceChannel;
+try { if (window.BroadcastChannel) presenceChannel = new BroadcastChannel('ga_chat_presence'); } catch (_) {}
+let notificationOwner = null, notificationCancel, notificationGeneration = 0;
+let notificationRows = [], notificationsOpen = false, notificationRevision = 0;
+let notificationQueue = Promise.resolve();
+// 取得當下分頁狀態，詢問回覆直接讀畫面而不使用快取。
+function chatPresenceState(tab = activeTab) {
+  return {tab_id:presenceKey,user_id:flow.user?.id || null,group_id:flow.member?.group_id || null,
+    chat:tab === 'chat',updated_at:Date.now()};
+}
+// 本機暫存只記錄分頁狀態，不存訊息或通知；往後可改為後端 presence。
+function publishChatPresence(tab = activeTab) {
+  try {
+    if (!flow.user || !flow.member?.group_id) { localStorage.removeItem(presenceKey); return; }
+    localStorage.setItem(presenceKey,JSON.stringify(chatPresenceState(tab)));
+  } catch (_) {}
+}
+// 任一有效分頁正在看同組聊天，就不另外通知這位使用者。
+function isReadingChat(userId,groupId,snapshots) {
+  return snapshots.some(state => state.user_id === userId && state.group_id === groupId && state.chat && Date.now()-state.updated_at < 20000);
+}
+// 通知前詢問其他分頁，避免剛離開聊天時仍讀到舊狀態。
+async function collectChatPresence() {
+  const requestId = crypto.randomUUID(), responses = new Map();
+  presenceRequests.set(requestId,responses);
+  try {
+    try { presenceChannel?.postMessage({type:'query',requestId}); } catch (_) {}
+    try { localStorage.setItem('ga_chat_query',requestId); } catch (_) {}
+    await new Promise(resolve => setTimeout(resolve,100));
+    const snapshots = new Map();
+    try {
+      for (const key of Object.keys(localStorage).filter(key => key.startsWith('ga_chat_presence_'))) {
+        try { const state = JSON.parse(localStorage.getItem(key)); if (state) snapshots.set(key,state); } catch (_) {}
+      }
+    } catch (_) {}
+    // 直接回覆優先於儲存區快取，包括已登出或已離開的分頁。
+    for (const [key,state] of responses) snapshots.set(key,state);
+    return [...snapshots.values()];
+  } finally { presenceRequests.delete(requestId); }
+}
+// 接收分頁狀態詢問與回覆；不傳送訊息內容。
+if (presenceChannel) presenceChannel.onmessage = function(event) {
+  const data = event.data;
+  try {
+    if (data?.type === 'query') presenceChannel.postMessage({type:'state',requestId:data.requestId,state:chatPresenceState()});
+    else if (data?.type === 'state' && data.state?.tab_id) presenceRequests.get(data.requestId)?.set(data.state.tab_id,data.state);
+  } catch (_) {}
+};
+// 沒有 BroadcastChannel 時，收到詢問便刷新 storage 備案。
+window.addEventListener('storage',function(event) {
+  if (event.storageArea === localStorage && event.key === 'ga_chat_query') publishChatPresence();
+});
+// 發話者替同組其他未在聊天的真人組員寫一筆通知。
+async function notifyChatMessage(message,sender) {
+  const roster = await Store.list('class_members',{group_id:message.group_id});
+  const snapshots = await collectChatPresence();
+  for (const member of roster) {
+    if (member.user_id === sender.id || member.user_id.startsWith('fake-') || isReadingChat(member.user_id,message.group_id,snapshots)) continue;
+    const id = `chat:${message.id}:${member.user_id}`;
+    try {
+      await Store.insert('notifications',{id,user_id:member.user_id,type:'chat',
+        text:sender.display_name+'：'+Array.from(message.text).slice(0,20).join(''),read:false});
+    } catch (error) {
+      if (!await Store.get('notifications',id)) throw error;
+    }
+  }
+}
+// 只重繪鈴鐺和清單，避免影響聊天室的輸入焦點。
+function renderBell() {
+  const unread = notificationRows.filter(row => !row.read).length;
+  const bell = document.querySelector('#notification-bell'), badge = document.querySelector('#notification-count');
+  bell.setAttribute('aria-label',unread ? `通知，${unread} 則未讀` : '通知');
+  bell.setAttribute('aria-expanded',String(notificationsOpen));
+  badge.hidden = unread === 0;
+  badge.textContent = String(unread);
+  document.querySelector('#notifications-panel').hidden = !flow.user || !notificationsOpen;
+  document.querySelector('#notifications-list').innerHTML = notificationRows.length
+    ? notificationRows.map(row => `<button type="button" class="notification-item ${row.read ? '' : 'notification-unread'}" data-notification-id="${esc(row.id)}"><span>${esc(row.text)}</span><time datetime="${esc(row.created_at)}">${esc(new Date(row.created_at).toLocaleString('zh-TW'))}</time></button>`).join('')
+    : '<p>目前沒有通知</p>';
+}
+// 打開聊天時將自己的所有聊天通知標為已讀。
+async function markChatRead() {
+  const owner = flow.user?.id;
+  if (!owner || activeTab !== 'chat' || !flow.member?.group_id) return;
+  const unread = await Store.list('notifications',{user_id:owner,type:'chat',read:false});
+  for (const row of unread) {
+    if (flow.user?.id !== owner || activeTab !== 'chat') return;
+    await Store.update('notifications',row.id,{read:true});
+  }
+}
+// 排隊讀取自己的通知，收到時若已在聊天則立即標為已讀。
+function refreshNotifications() {
+  const generation = notificationGeneration, owner = notificationOwner;
+  notificationQueue = notificationQueue.then(async () => {
+    if (!owner || generation !== notificationGeneration) return;
+    const revision = notificationRevision;
+    const rows = await Store.list('notifications',{user_id:owner});
+    if (generation !== notificationGeneration) return;
+    if (revision !== notificationRevision) return;
+    notificationRows = rows.sort((a,b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
+    renderBell();
+    await markChatRead();
+  }).catch(showFlowError);
+  return notificationQueue;
+}
+// 直接套用訂閱事件，背景分頁也不必等待計時器才更新未讀數。
+function receiveNotification(event) {
+  if (event.row.user_id !== notificationOwner) return;
+  notificationRevision++;
+  notificationRows = notificationRows.filter(row => row.id !== event.row.id);
+  if (event.type !== 'delete') notificationRows.push(event.row);
+  notificationRows.sort((a,b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
+  renderBell();
+  void markChatRead().catch(showFlowError);
+}
+// 登出時清除通知訂閱、清單和本分頁的暫時狀態。
+function stopNotifications() {
+  notificationGeneration++;
+  notificationCancel?.(); notificationCancel = null;
+  notificationOwner = null; notificationRows = []; notificationsOpen = false;
+  try { localStorage.removeItem(presenceKey); } catch (_) {}
+  renderBell();
+}
+// 登入後訂閱自己的通知，處理訂閱尚未完成就登出的情況。
+async function watchNotifications() {
+  stopNotifications();
+  if (!flow.user) return;
+  notificationOwner = flow.user.id;
+  const generation = notificationGeneration;
+  const cancel = await Store.subscribe('notifications',{user_id:notificationOwner},receiveNotification);
+  if (generation !== notificationGeneration) { cancel(); return; }
+  notificationCancel = cancel;
+  await refreshNotifications();
+}
+// 鈴鐺開關清單，點通知後回到聊天並讀取新訊息。
+document.addEventListener('click',function(event) {
+  if (event.target.closest('#notification-bell')) {
+    notificationsOpen = !notificationsOpen; renderBell();
+    void refreshNotifications();
+  }
+  const target = event.target.closest('[data-notification-id]');
+  const notification=target&&notificationRows.find(row=>row.id===target.dataset.notificationId);
+  if (!notification) return;
+  notificationsOpen = false; renderBell();
+  if (!flow.member?.group_id) { toast('分組完成後才能進入聊天'); return; }
+  if(notification.type==='handoff'){
+    navigate('tasks');
+    void Store.update('notifications',notification.id,{read:true}).then(refreshNotifications).catch(showFlowError);
+  }else{
+    navigate('chat');
+    void markChatRead().then(refreshNotifications).catch(showFlowError);
+  }
+});
+// 心跳讓意外關閉的分頁狀態自然失效，正常離開則直接清除。
+setInterval(() => publishChatPresence(),5000);
+window.addEventListener('pagehide',function() {
+  try { localStorage.removeItem(presenceKey); } catch (_) {}
+  if (closeChat) closeChat();
+  notificationCancel?.();
+});
+// ===== 登入與班級 =====
+let refreshQueue = Promise.resolve(), quizQueue = Promise.resolve(), refreshTimer;
+// 判斷目前使用者是否為此班老師。
+function isTeacher(){return flow.classroom?.teacher_id === flow.user?.id && !!flow.user;}
+// 取得真實帳號或假同學的顯示名稱。
+function memberName(member) {
+  if (member.user_id.startsWith('fake-')) {
+    const index = Number(member.user_id.split('-').pop());
+    const student = students[index % students.length];
+    return student.name + (index >= students.length ? ` ${Math.floor(index/students.length)+1}` : '');
+  }
+  return flow.profiles.find(profile => profile.id === member.user_id)?.display_name || '同學';
+}
+// 沿用所有組別卡片，老師與學生看到相同資料。
+function allGroups() {
+  return '<h2 class="section-gap">所有組別</h2>'+state.groups.map((group,index) => {
+    const cv = coverage(group);
+    return `<div class="card"><h3>第 ${index+1} 組・${group.length} 人</h3><p>${group.map(member => esc(member.name)).join('、')}</p><small>角色涵蓋 ${cv.roles} / 9・類型涵蓋 ${cv.types.size} / 3</small></div>`;
+  }).join('');
+}
+// 取消上一個班級的訂閱，防止登出後收到舊資料。
+function unsubscribeClass() {
+  clearTimeout(refreshTimer);
+  flow.generation++;
+  flow.subscriptions.forEach(cancel => cancel());
+  flow.subscriptions = [];
+}
+// 合併同一輪通知，等 storage 事件處理完後再讀取整張表。
+function scheduleClassRefresh() {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => { void refreshClass(); }, 0);
+}
+// 將錯誤顯示在入口頁或 Toast。
+function showFlowError(error) {
+  flow.error = error.message || '目前無法完成操作';
+  if (document.querySelector('#entry').hidden) toast(flow.error);
+  else {
+    const message = document.querySelector('#flow-error');
+    if (message) message.textContent = flow.error;
+    else render();
+  }
+}
+// 排隊重新讀取資料，避免較舊的非同步結果覆蓋新畫面。
+function refreshClass() {
+  const generation = flow.generation;
+  refreshQueue = refreshQueue.then(async () => {
+    if (!flow.classroom || generation !== flow.generation) return;
+    const id = flow.classroom.id;
+    const [classroom, roster, profiles, groupRows] = await Promise.all([
+      Store.get('classes', id), Store.list('class_members', {class_id:id}),
+      Store.list('profiles'), Store.list('groups', {class_id:id})
+    ]);
+    if (generation !== flow.generation) return;
+    if (!classroom) throw new Error('找不到這個班級');
+    const wasGrouped = flow.classroom.status === 'grouped';
+    Object.assign(flow, {classroom, roster, profiles, groupRows});
+    flow.member = roster.find(member => member.user_id === flow.user.id) || null;
+    window.Game.setMembers(roster,flow.member);
+    if (classroom.status === 'grouped') {
+      state.groups = groupRows.sort((a,b) => a.group_no-b.group_no).map(group =>
+        roster.filter(member => member.group_id === group.id).map(member => ({
+          id:member.user_id === flow.user.id ? 'me' : member.user_id,
+          name:memberName(member), roles:member.roles
+        })));
+      if (!wasGrouped) { location.hash = 'group'; save(); }
+    }
+    if (classroom.status !== 'collecting' || isTeacher() || flow.member?.ready) render();
+    if (classroom.status === 'collecting' && roster.filter(member => member.ready).length >= classroom.class_size) {
+      await startGrouping(false);
+    }
+  }).catch(showFlowError);
+  return refreshQueue;
+}
+// 載入班級並先訂閱再查詢，避免初始化時漏掉更新。
+async function openClass(classroom) {
+  const wasLoaded=flow.loaded;flow.loaded=false;
+  try {
+    leaveClassView();
+    flow.classroom = classroom;
+    flow.classChoices = [classroom,...flow.classChoices.filter(item=>item.id!==classroom.id)];
+    flow.error = '';
+    sessionStorage.setItem('ga_active_class_'+flow.user.id, classroom.id);
+    const generation = flow.generation;
+    for (const [table, filter] of [['classes',{id:classroom.id}], ['class_members',{class_id:classroom.id}], ['groups',{class_id:classroom.id}]]) {
+      const cancel = await Store.subscribe(table, filter, scheduleClassRefresh);
+      if (generation !== flow.generation) { cancel(); return; }
+      flow.subscriptions.push(cancel);
+    }
+    await refreshClass();
+    state = {...readState(), groups:state.groups};
+    if (flow.member) {
+      state.answers = flow.member.answers || [];
+      state.result = state.answers.length === questions.length && state.answers.every((answer,index) => questions[index].options[answer])
+        ? scoreQuiz(state.answers) : null;
+      state.quizStarted = state.quizStarted || state.answers.length > 0;
+      if (!state.result) state.question = Math.min(state.answers.length, questions.length-1);
+    }
+    if (flow.classroom.status === 'grouped') {
+      const rememberedTab = sessionStorage.getItem('ga_active_tab_'+flow.user.id+'_'+classroom.id);
+      location.hash = ['quiz','group','chat','tasks','avatar'].includes(rememberedTab) ? rememberedTab : flow.member?.avatar?.saved ? 'tasks' : 'group';
+    }
+    else if (!isTeacher() && !flow.member?.ready) location.hash = 'quiz';
+  } finally {
+    flow.loaded=wasLoaded;render();
+  }
+}
+// 切班前保存個人進度並卸載舊班級的畫面和訂閱。
+function leaveClassView() {
+  if(flow.classroom)save();
+  if(street){street.unmount();street=null;}
+  if(closeChat){closeChat();closeChat=null;}
+  if(closeAvatarEditor){closeAvatarEditor();closeAvatarEditor=null;}
+  stopIcebreaker();stopWork();unsubscribeClass();clearTimeout(answerTimer);
+  flow.classroom=null;flow.member=null;flow.roster=[];flow.profiles=[];flow.groupRows=[];
+  state=initialState();resetTaskEditor();window.Game.setMembers([],null);
+}
+// 同一帳號的全部班級去重；登入時多班必選，重新整理則恢復已選班級。
+async function restoreFlow(chooseClass = false) {
+  flow.loaded = false;
+  try {
+    const googleReturn = sessionStorage.getItem('ga_google_pending') === 'true';
+    sessionStorage.removeItem('ga_google_pending');
+    flow.user = await Store.currentUser();
+    await window.Game.initialize(flow.user);
+    await watchNotifications();
+    flow.classChoices=[];
+    if (flow.user) {
+      const remembered = sessionStorage.getItem('ga_active_class_'+flow.user.id);
+      const memberships = await Store.list('class_members', {user_id:flow.user.id});
+      const owned = await Store.list('classes', {teacher_id:flow.user.id});
+      const candidates = [...owned, ...(await Promise.all(memberships.map(member => Store.get('classes',member.class_id)))).filter(Boolean)];
+      flow.classChoices = [...new Map(candidates.map(item=>[item.id,item])).values()]
+        .sort((a,b)=>b.created_at.localeCompare(a.created_at));
+      const classroom = flow.classChoices.find(item=>item.id===remembered);
+      if(flow.classChoices.length>1 && (chooseClass || googleReturn || !classroom)) flow.view='choose';
+      else if(classroom || flow.classChoices[0]) await openClass(classroom || flow.classChoices[0]);
+      else flow.view='home';
+    }
+  } finally {
+    flow.loaded = true;
+    render();
+  }
+}
+// Google 按鈕只啟動轉址；失敗時恢復按鈕，讓使用者可重試。
+async function loginWithGoogle() {
+  flow.redirecting=true;render();
+  sessionStorage.setItem('ga_google_pending','true');
+  try { await Store.signInWithGoogle(); }
+  catch(error){
+    flow.redirecting=false;sessionStorage.removeItem('ga_google_pending');render();throw error;
+  }
+}
+// 以伺服器讀回的清單選班，不接受任意傳入的班級資料。
+async function selectClass(id) {
+  const classroom=flow.classChoices.find(item=>item.id===id);
+  if(!classroom)throw new Error('找不到這個班級，重新登入後再試');
+  await quizQueue;await workOperations.catch(()=>{});await window.Game.idle();
+  flow.view='home';await openClass(classroom);
+}
+// 保存測驗草稿，等待寫入後才允許準備分組。
+function persistQuiz() {
+  if (!flow.member) return Promise.resolve();
+  const id = flow.member.id, answers = [...state.answers];
+  quizQueue = quizQueue.catch(() => {}).then(() => Store.update('class_members',id,{answers}));
+  return quizQueue;
+}
+// 建立合法且不重複的六碼班級代碼。
+async function createClass() {
+  const name = document.querySelector('#class-name').value.trim();
+  const classSize = Number(document.querySelector('#class-size').value);
+  const groupCount = Number(document.querySelector('#group-count').value);
+  const demoFill = document.querySelector('#demo-fill').checked;
+  if (!name) throw new Error('填寫班級名稱');
+  if (!Number.isInteger(classSize) || classSize < 2 || classSize > 60) throw new Error('班級人數須為 2～60 的整數');
+  if (!Number.isInteger(groupCount) || groupCount < 1 || groupCount > classSize) throw new Error('組數須為 1～班級人數的整數');
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  for (let attempt=0; attempt<20; attempt++) {
+    const code = Array.from(crypto.getRandomValues(new Uint8Array(6)), value => alphabet[value % alphabet.length]).join('');
+    if ((await Store.list('classes',{code})).length) continue;
+    let classroom;
+    try {
+      classroom = await Store.insert('classes',{id:'class-'+code,code,name,teacher_id:flow.user.id,
+        class_size:classSize,group_count:groupCount,status:'collecting',demo_fill:demoFill});
+    } catch (error) {
+      if (await Store.get('classes','class-'+code)) continue;
+      throw error;
+    }
+    await openClass(classroom);
+    return;
+  }
+  throw new Error('暫時無法產生班級代碼，再試一次');
+}
+// 以班級代碼加入，重複加入同班時沿用原本的成員資料。
+async function joinClass() {
+  const code = document.querySelector('#class-code').value.trim().toUpperCase();
+  const [classroom] = await Store.list('classes',{code});
+  if (!classroom) throw new Error('找不到這個班級');
+  if (classroom.status === 'grouped') throw new Error('這個班級已經分組完成');
+  if (classroom.status !== 'collecting') throw new Error('這個班級正在分組');
+  if (classroom.teacher_id === flow.user.id) { await openClass(classroom); return; }
+  const id = classroom.id+':'+flow.user.id;
+  let member = await Store.get('class_members',id);
+  if (!member) {
+    if ((await Store.list('class_members',{class_id:classroom.id})).length >= classroom.class_size) throw new Error('這個班級人數已滿');
+    try {
+      member = await Store.insert('class_members',{id,class_id:classroom.id,user_id:flow.user.id,
+        answers:[],roles:[],primary_role:null,ready:false,group_id:null,avatar:{...window.DEFAULT_AVATAR},coins:0});
+    } catch (error) {
+      member = await Store.get('class_members',id);
+      if (!member) throw error;
+    }
+  }
+  const latest = await Store.get('classes',classroom.id);
+  if (latest.status !== 'collecting') throw new Error(latest.status === 'grouped' ? '這個班級已經分組完成' : '這個班級正在分組');
+  await openClass(latest);
+}
+// 送出測驗結果，交由所有畫面的訂閱檢查是否到齊。
+async function readyForGrouping() {
+  if (!state.result || state.answers.length !== questions.length) throw new Error('先完成測驗');
+  await quizQueue;
+  const classroom = await Store.get('classes',flow.classroom.id);
+  if (classroom.status !== 'collecting') { await refreshClass(); return; }
+  await Store.update('class_members',flow.member.id,{answers:[...state.answers],roles:[...state.result.myRoles],
+    primary_role:state.result.myRoles[0],ready:true});
+  await refreshClass();
+  render();
+}
+// 搶到班級狀態的人才可補假同學、分組及寫回結果。
+async function startGrouping(early) {
+  const classroom = await Store.get('classes',flow.classroom.id);
+  if (!classroom || classroom.status !== 'collecting') return;
+  if (early && classroom.teacher_id !== flow.user.id) throw new Error('只有老師能提前開始分組');
+  const ready = (await Store.list('class_members',{class_id:classroom.id})).filter(member => member.ready);
+  if (early && ready.length < 2) throw new Error('至少需要 2 位已準備的學生才能分組');
+  if (!early && ready.length < classroom.class_size) return;
+  if (!await Store.updateIf('classes',classroom.id,{status:'collecting'},{status:'grouping'})) return;
+  const insertedGroups = [], insertedFakes = [], assigned = [];
+  try {
+    const participants = (await Store.list('class_members',{class_id:classroom.id})).filter(member => member.ready);
+    if (classroom.demo_fill) {
+      for (let index=0; participants.length<classroom.class_size; index++) {
+        const student = students[index % students.length];
+        const fake = await Store.insert('class_members',{class_id:classroom.id,user_id:`fake-${classroom.id}-${index}`,
+          answers:[],roles:[...student.roles],primary_role:student.roles[0],ready:true,group_id:null,
+          avatar:{...window.DEFAULT_AVATAR},coins:0});
+        participants.push(fake); insertedFakes.push(fake.id);
+      }
+    }
+    const groups = formGroups(participants.map(member => ({id:member.user_id,roles:member.roles})),null,classroom.group_count);
+    for (let index=0; index<groups.length; index++) {
+      const group = await Store.insert('groups',{class_id:classroom.id,group_no:index+1,current_stage:'plan',
+        mascot_form:'egg',mascot_palette:'think',mascot_accessory:'pet-none',mascot_food:0});
+      insertedGroups.push(group.id);
+      for (const student of groups[index]) {
+        const member = participants.find(item => item.user_id === student.id);
+        await Store.update('class_members',member.id,{group_id:group.id});
+        assigned.push(member.id);
+      }
+    }
+    await Store.update('classes',classroom.id,{status:'grouped'});
+  } catch (error) {
+    // 寫入失敗時先清理本次結果，再開放重試，不留下半套分組。
+    for (const id of assigned) await Store.update('class_members',id,{group_id:null});
+    for (const id of insertedGroups) await Store.remove('groups',id);
+    for (const id of insertedFakes) await Store.remove('class_members',id);
+    await Store.update('classes',classroom.id,{status:'collecting'});
+    throw error;
+  }
+}
+// 顯示登入、開班、加入和等待入口，不改動原測驗與結果樣式。
+function renderEntry() {
+  const el = document.querySelector('#entry');
+  const classroom = flow.classroom;
+  const gated = !flow.loaded || !flow.user || !classroom || classroom.status === 'grouping' ||
+    (classroom.status === 'collecting' && (isTeacher() || flow.member?.ready)) ||
+    (classroom.status === 'grouped' && !isTeacher() && !flow.member?.group_id);
+  el.hidden = !gated;
+  document.querySelector('#account').hidden = !flow.user;
+  document.querySelector('#nickname').textContent = flow.user?.display_name || '';
+  document.querySelector('#choose-class').hidden = !flow.user || !flow.classChoices.length;
+  renderBell();
+  document.querySelector('#reset').hidden = !flow.user || isTeacher();
+  document.querySelector('nav').hidden = gated;
+  if (!gated) return false;
+  activeTab = 'entry';
+  for (const id of ['quiz','group','chat','tasks','avatar']) document.getElementById(id).hidden = true;
+  renderAvatar('entry'); renderChat('entry'); renderTasks();
+  document.querySelector('#step').textContent = classroom?.name || '';
+  let title = '登入', html = '';
+  if (!flow.loaded) { title='載入中'; html='<p>正在讀取資料…</p>'; }
+  else if (!flow.user) html=`<div class="card stack login-card"><button type="button" class="btn-primary google-signin" data-action="google" ${flow.redirecting?'disabled':''}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.6 12.2c0-.7-.1-1.4-.2-2.1H12v4h5.4c-.3 1.3-1 2.3-2 3-1 .7-2 1-3.4 1a6.1 6.1 0 1 1 0-12.2c1.5 0 2.8.5 3.8 1.5l3-3A10.3 10.3 0 1 0 12 22c5.9 0 9.6-4.1 9.6-9.8Z"/></svg>
+    <span>${flow.redirecting?'正在跳轉到 Google⋯':'用 Google 登入'}</span></button>
+    ${window.CONFIG.ALLOW_GUEST===true?`<hr><form data-flow="signin" class="stack"><h2>訪客登入（測試用）</h2><label>暱稱<input id="display-name" type="text" autocomplete="nickname" ${flow.redirecting?'disabled':''}></label><button class="btn-secondary" ${flow.redirecting?'disabled':''}>登入</button></form>`:''}</div>`;
+  else if (!classroom) {
+    title = '班級首頁';
+    if (flow.view === 'choose') {
+      title='選擇班級';
+      html='<div class="stack">'+flow.classChoices.map(item=>`<button type="button" class="btn-secondary class-choice" data-class-id="${esc(item.id)}"><strong>${esc(item.name)}</strong><span>${item.teacher_id===flow.user.id?'老師':'學生'} · ${esc(item.code)}</span></button>`).join('')+button('建立或加入其他班級','flow-home','btn-ghost')+'</div>';
+    } else if (flow.view === 'create') {
+      title='建立班級';
+      html=`<form data-flow="create" class="card stack"><label>班級名稱<input id="class-name" type="text"></label><label>班級人數 N<input id="class-size" type="number" min="2" max="60" value="21"></label><label>組數 G<input id="group-count" type="number" min="1" max="60" value="4"></label><label class="todo"><input id="demo-fill" type="checkbox">用假同學補滿人數（demo）</label><button class="btn-primary">建立班級</button>${button('返回','flow-home','btn-ghost')}</form>`;
+    } else if (flow.view === 'join') {
+      title='加入班級';
+      html=`<form data-flow="join" class="card stack"><label>班級代碼<input id="class-code" type="text" maxlength="6" autocomplete="off"></label><button class="btn-primary">加入班級</button>${button('返回','flow-home','btn-ghost')}</form>`;
+    } else html=`<div class="stack">${button('我是老師：建立班級','flow-create')}${button('我是學生：加入班級','flow-join','btn-secondary')}</div>`;
+  } else {
+    const count = flow.roster.filter(member => member.ready).length;
+    title = classroom.status === 'grouping' ? '正在分組' : isTeacher() ? '班級準備狀態' : '等待分組';
+    html=`<article class="card"><p>班級代碼</p><p class="class-code">${esc(classroom.code)}</p><p role="status">已準備 ${count} / ${classroom.class_size}${!isTeacher() && classroom.status === 'collecting' ? '，人數到齊會自動分組' : ''}</p>`;
+    if (classroom.status === 'grouping') html+='<p>正在建立組別，完成後會自動顯示結果。</p>';
+    else if (classroom.status === 'grouped') html+='<p>老師提前開始分組時，你尚未準備，本次未編入組別。</p>';
+    if (isTeacher()) {
+      html+=`<h2>已加入的學生</h2>${flow.roster.length ? flow.roster.map(member => `<p>${esc(memberName(member))}：${member.ready ? '已準備' : '尚未準備'}</p>`).join('') : '<p>尚無學生加入</p>'}`;
+      if (classroom.status === 'collecting') html+=button('提前開始分組','early')+(count<2 ? '<p>至少需要 2 位已準備的學生才能分組</p>' : '');
+    }
+    html+='</article>';
+  }
+  document.querySelector('#title').textContent = title;
+  el.innerHTML=html+`<p id="flow-error" class="error" role="alert">${esc(flow.error)}</p>`;
+  return true;
+}
+// 防止連按造成重複送出，並統一處理非同步錯誤。
+async function runFlow(action) {
+  if (flow.busy) return;
+  flow.busy = true; flow.error='';
+  try { await action(); } catch (error) { showFlowError(error); }
+  finally { flow.busy=false; }
+}
+// 表單送出只經 Store 執行登入、開班與加入。
+document.addEventListener('submit',function(event) {
+  const form = event.target.closest('[data-flow]');
+  if (!form) return;
+  event.preventDefault();
+  void runFlow(async () => {
+    if (form.dataset.flow === 'signin') {
+      await Store.signIn(document.querySelector('#display-name').value);
+      await restoreFlow(true);
+    } else if (form.dataset.flow === 'create') await createClass();
+    else await joinClass();
+  });
+});
 // 更新四個分頁及導覽狀態。
 function render() {
+  if (renderEntry()) return;
   const requested = location.hash.slice(1);
   const tabs = [['quiz','測驗','user'],['group','分組','people'],['chat','聊天','chat'],['tasks','分工','list']];
   const hasGroup = members().length>0;
   const avatar = hasGroup && (requested==='avatar' || (requested==='tasks' && !window.Game.get().avatarDone));
-  const tab = avatar?'avatar':tabs.some(([id])=>id===requested)?requested:requested==='avatar'?'group':'quiz';
+  const tab = isTeacher() ? 'group' : avatar?'avatar':tabs.some(([id])=>id===requested)?requested:requested==='avatar'?'group':'quiz';
   const current = avatar?'tasks':tab;
   activeTab = tab;
+  if(flow.user && flow.classroom)sessionStorage.setItem('ga_active_tab_'+flow.user.id+'_'+flow.classroom.id,tab);
   tabs.forEach(([id]) => document.getElementById(id).hidden=id!==tab);
   document.querySelector('#step').textContent = `步驟 ${tabs.findIndex(([id])=>id===current)+1} / 4`;
   document.querySelector('#title').textContent = {quiz:'團隊角色測驗',group:'互補分組',chat:'組員聊天',tasks:'分組小鎮街道',avatar:'捏你的小人'}[tab];
-  document.querySelector('nav').innerHTML = tabs.map(([id,label,symbol]) => `<a href="#${id}" class="${id===current?'active':''}" ${id===current?'aria-current="page"':''}>${icon(symbol)}<span>${label}</span></a>`).join('');
+  document.querySelector('nav').innerHTML = (isTeacher() ? tabs.filter(([id])=>id==='group') : tabs).map(([id,label,symbol]) => `<a href="#${id}" class="${id===current?'active':''}" ${id===current?'aria-current="page"':''}>${icon(symbol)}<span>${label}</span></a>`).join('');
   renderQuiz();
   renderGroup();
   renderAvatar(tab);
@@ -388,7 +1075,45 @@ function render() {
   paintPortraits();
 }
 // 處理按鈕與測驗作答。
-document.addEventListener('click',function(event){const answer=event.target.closest('[data-answer]');if(answer){clearTimeout(answerTimer);const n=state.question;state.answers[n]=Number(answer.dataset.answer);save();renderQuiz();answerTimer=setTimeout(()=>{if(n===questions.length-1){state.result=scoreQuiz(state.answers);}else state.question=n+1;save();render();},300);return;}const action=event.target.closest('[data-action]')?.dataset.action;if(!action)return;clearTimeout(answerTimer);if(action.startsWith('go-')){navigate(action.slice(3));return;}if(action==='start'||action==='restart'){state.answers=[];state.result=null;state.quizStarted=true;state.question=0;state.groups=[];state.method=null;clearTasks();}else if(action==='previous'){state.question=Math.max(0,state.question-1);}else if(action==='form'){state.groups=formGroups([...students,{id:'me',name:'你',roles:state.result.myRoles}],state.groupSize);state.method=null;clearTasks();}else if(action.startsWith('method-')){state.method=action.slice(7);}else if(action.startsWith('task-')){handleTaskAction(action);return;}else if(action==='suggest'){suggest();return;}else if(action==='project'){
+document.addEventListener('click',function(event){
+const action=event.target.closest('[data-action]')?.dataset.action;
+if(action==='google'){event.preventDefault();if(!flow.redirecting)void runFlow(loginWithGoogle);return;}
+const classId=event.target.closest('[data-class-id]')?.dataset.classId;
+if(classId){void runFlow(()=>selectClass(classId));return;}
+if(action==='choose-class'){void runFlow(async()=>{await quizQueue;await workOperations.catch(()=>{});await window.Game.idle();leaveClassView();flow.view='choose';location.hash='';render();});return;}
+if(action?.startsWith('flow-')){event.preventDefault();flow.view=action.slice(5);flow.error='';render();return;}
+if(action==='signout'){
+  void runFlow(async()=>{await quizQueue;await workOperations.catch(()=>{});await window.Game.idle();clearTimeout(answerTimer);
+    // 街道卸載時會保存位置並讀取目前狀態，必須在清空帳號前完成。
+    if(street){const previousStreet=street;street=null;previousStreet.unmount();}
+    if(closeChat){closeChat();closeChat=null;}
+    if(closeAvatarEditor){closeAvatarEditor();closeAvatarEditor=null;}
+    stopIcebreaker();
+    stopNotifications();
+    stopWork();
+    await Store.signOut();unsubscribeClass();window.Game.stop();
+    flow.user=null;flow.classroom=null;flow.member=null;flow.roster=[];flow.groupRows=[];flow.classChoices=[];flow.redirecting=false;flow.view='home';
+    state=initialState();resetTaskEditor();location.hash='';render();});return;
+}
+if(action==='early'){void runFlow(async()=>{await startGrouping(true);await refreshClass();});return;}
+if(action==='ready'){void runFlow(readyForGrouping);return;}
+if(!flow.loaded || !flow.user || !flow.classroom || isTeacher())return;
+const answer=event.target.closest('[data-answer]');
+if(answer){
+  if(flow.classroom.status!=='collecting'||flow.member?.ready)return;
+  clearTimeout(answerTimer);const n=state.question;state.answers[n]=Number(answer.dataset.answer);
+  save();renderQuiz();
+  void persistQuiz().catch(showFlowError);
+  answerTimer=setTimeout(()=>{if(n===questions.length-1){state.result=scoreQuiz(state.answers);}else state.question=n+1;save();render();},300);return;
+}
+if(!action)return;clearTimeout(answerTimer);
+if(action.startsWith('go-')){navigate(action.slice(3));return;}
+if(action==='start'||action==='restart'){
+  if(flow.classroom.status!=='collecting'||flow.member?.ready){toast('準備或分組後不能重新作答');return;}
+  state.answers=[];state.result=null;state.quizStarted=true;state.question=0;state.groups=[];state.method=null;clearTasks();
+  void persistQuiz().catch(showFlowError);
+}else if(action==='previous'){state.question=Math.max(0,state.question-1);}
+else if(action.startsWith('method-')){state.method=action.slice(7);}else if(action.startsWith('task-')){void runWork(()=>handleTaskAction(action));return;}else if(action==='suggest'){suggest();return;}else if(action==='project'){
   const issues = taskSetupIssues(state.teamTasks);
   const group = members();
   const missing = state.teamTasks.filter(task => !group.some(m => m.id === state.assignments[task.id])).length;
@@ -402,10 +1127,16 @@ document.addEventListener('click',function(event){const answer=event.target.clos
   }
 }save();render();});
 // 保存選單與待辦更新。
-document.addEventListener('change',function(event){const el=event.target;if(el.id==='group-size')state.groupSize=Number(el.value);if(el.dataset.task){state.assignments[el.dataset.task]=el.value;state.error='';}save();render();});
-// 重設本示範保存的全部資料。
-document.querySelector('#reset').addEventListener('click',function(){clearTimeout(answerTimer);if(street){street.unmount();street=null;}try{Object.keys(localStorage).filter(k=>k.startsWith('ga_')).forEach(k=>localStorage.removeItem(k));}catch{}state=initialState();window.Game.reset();resetTaskEditor();navigate('quiz');toast('已重設 demo');});
+document.addEventListener('change',function(event){const el=event.target;if(!el.dataset.task)return;const id=el.dataset.task,owner=storeUserId(el.value);void runWork(async()=>{await writeTask(id,{assignee_id:owner});state.error='';});});
+// 重設尚未準備的個人測驗，保留全班共用資料。
+document.querySelector('#reset').addEventListener('click',function(){
+  if(!flow.member || flow.classroom.status!=='collecting' || flow.member.ready){toast('準備或分組後不能重設班級進度');return;}
+  void runFlow(async()=>{clearTimeout(answerTimer);await quizQueue;
+    await Store.update('class_members',flow.member.id,{answers:[],roles:[],primary_role:null,ready:false});
+    state=initialState();save();resetTaskEditor();navigate('quiz');toast('已重設個人測驗');});
+});
 // 金幣獎勵統一由遊戲核心通知。
+window.addEventListener('ga:game-error',event=>toast(event.detail.message+'；獎勵尚未領取時會在重新整理後重試'));
 window.addEventListener('ga:reward',function(event) {
   const {type,amount} = event.detail;
   const reasons = {finishAvatar:'完成捏人',chatFirstMessage:'第一次跟組員聊天',todoChecked:'完成待辦 · +1 飼料',taskDelivered:'交付任務',stageHandoff:'階段交接'};
@@ -422,8 +1153,11 @@ window.addEventListener('ga:reward',function(event) {
     });
   }
 });
+// 從 Google 返回上一頁時，恢復可重試的登入按鈕。
+window.addEventListener('pageshow',event=>{
+  if(event.persisted&&flow.redirecting){flow.redirecting=false;flow.busy=false;sessionStorage.removeItem('ga_google_pending');render();}
+});
 // 隨網址更新目前分頁。
 window.addEventListener('hashchange',function(){clearTimeout(answerTimer);render();});
 render();
-
-
+void restoreFlow().catch(error=>{flow.loaded=true;showFlowError(error);});

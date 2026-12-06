@@ -1,0 +1,250 @@
+{
+    "version":  1,
+    "name":  "executor-front",
+    "canvas":  {
+                   "width":  128,
+                   "height":  128
+               },
+    "anchors":  {
+                    "head":  {
+                                 "x":  64,
+                                 "y":  44
+                             },
+                    "body":  {
+                                 "x":  64,
+                                 "y":  80
+                             },
+                    "feet":  {
+                                 "x":  64,
+                                 "y":  112
+                             }
+                },
+    "layerOrder":  "bottom-to-top",
+    "frameDurationMs":  150,
+    "layers":  [
+                   {
+                       "id":  "01-skin-body-front",
+                       "name":  "body_front",
+                       "category":  "skin",
+                       "source":  "body_front.png",
+                       "order":  0,
+                       "opacity":  1,
+                       "visible":  true,
+                       "transformsBaked":  true,
+                       "transform":  {
+                                         "x":  0,
+                                         "y":  0,
+                                         "scaleX":  100,
+                                         "scaleY":  100
+                                     },
+                       "directions":  {
+                                          "down":  {
+                                                       "frameCount":  1,
+                                                       "frames":  [
+                                                                      "01-skin-body-front-down-01.png"
+                                                                  ],
+                                                       "sheet":  "01-skin-body-front-down-sheet.png"
+                                                   }
+                                      }
+                   },
+                   {
+                       "id":  "02-top-02-top-white-shirt",
+                       "name":  "02-top-white-shirt",
+                       "category":  "top",
+                       "source":  "02-top-white-shirt.png",
+                       "order":  1,
+                       "opacity":  1,
+                       "visible":  true,
+                       "transformsBaked":  true,
+                       "transform":  {
+                                         "x":  0,
+                                         "y":  0,
+                                         "scaleX":  100,
+                                         "scaleY":  100
+                                     },
+                       "directions":  {
+                                          "down":  {
+                                                       "frameCount":  1,
+                                                       "frames":  [
+                                                                      "02-top-02-top-white-shirt-down-01.png"
+                                                                  ],
+                                                       "sheet":  "02-top-02-top-white-shirt-down-sheet.png"
+                                                   }
+                                      }
+                   },
+                   {
+                       "id":  "03-top-03-vest-gray",
+                       "name":  "03-vest-gray",
+                       "category":  "top",
+                       "source":  "03-vest-gray.png",
+                       "order":  2,
+                       "opacity":  1,
+                       "visible":  true,
+                       "transformsBaked":  true,
+                       "transform":  {
+                                         "x":  0,
+                                         "y":  0,
+                                         "scaleX":  100,
+                                         "scaleY":  100
+                                     },
+                       "directions":  {
+                                          "down":  {
+                                                       "frameCount":  1,
+                                                       "frames":  [
+                                                                      "03-top-03-vest-gray-down-01.png"
+                                                                  ],
+                                                       "sheet":  "03-top-03-vest-gray-down-sheet.png"
+                                                   }
+                                      }
+                   },
+                   {
+                       "id":  "04-shoes-04-shoes-black-leather",
+                       "name":  "04-shoes-black-leather",
+                       "category":  "shoes",
+                       "source":  "04-shoes-black-leather.png",
+                       "order":  3,
+                       "opacity":  1,
+                       "visible":  true,
+                       "transformsBaked":  true,
+                       "transform":  {
+                                         "x":  0,
+                                         "y":  0,
+                                         "scaleX":  100,
+                                         "scaleY":  100
+                                     },
+                       "directions":  {
+                                          "down":  {
+                                                       "frameCount":  1,
+                                                       "frames":  [
+                                                                      "04-shoes-04-shoes-black-leather-down-01.png"
+                                                                  ],
+                                                       "sheet":  "04-shoes-04-shoes-black-leather-down-sheet.png"
+                                                   }
+                                      }
+                   },
+                   {
+                       "id":  "05-face-05-face-smile",
+                       "name":  "05-face-smile",
+                       "category":  "face",
+                       "source":  "05-face-smile.png",
+                       "order":  4,
+                       "opacity":  1,
+                       "visible":  true,
+                       "transformsBaked":  true,
+                       "transform":  {
+                                         "x":  0,
+                                         "y":  0,
+                                         "scaleX":  100,
+                                         "scaleY":  100
+                                     },
+                       "directions":  {
+                                          "down":  {
+                                                       "frameCount":  1,
+                                                       "frames":  [
+                                                                      "05-face-05-face-smile-down-01.png"
+                                                                  ],
+                                                       "sheet":  "05-face-05-face-smile-down-sheet.png"
+                                                   }
+                                      }
+                   },
+                   {
+                       "id":  "06-hair-01-hair-gray-side-part",
+                       "name":  "01-hair-gray-side-part",
+                       "category":  "hair",
+                       "source":  "01-hair-gray-side-part.png",
+                       "order":  5,
+                       "opacity":  1,
+                       "visible":  true,
+                       "transformsBaked":  true,
+                       "transform":  {
+                                         "x":  0,
+                                         "y":  0,
+                                         "scaleX":  100,
+                                         "scaleY":  100
+                                     },
+                       "directions":  {
+                                          "down":  {
+                                                       "frameCount":  1,
+                                                       "frames":  [
+                                                                      "06-hair-01-hair-gray-side-part-down-01.png"
+                                                                  ],
+                                                       "sheet":  "06-hair-01-hair-gray-side-part-down-sheet.png"
+                                                   }
+                                      }
+                   },
+                   {
+                       "id":  "07-accessory-06-accessory-brass-pocket-watch",
+                       "name":  "06-accessory-brass-pocket-watch",
+                       "category":  "accessory",
+                       "source":  "06-accessory-brass-pocket-watch.png",
+                       "order":  6,
+                       "opacity":  1,
+                       "visible":  true,
+                       "transformsBaked":  true,
+                       "transform":  {
+                                         "x":  0,
+                                         "y":  0,
+                                         "scaleX":  100,
+                                         "scaleY":  100
+                                     },
+                       "directions":  {
+                                          "down":  {
+                                                       "frameCount":  1,
+                                                       "frames":  [
+                                                                      "07-accessory-06-accessory-brass-pocket-watch-down-01.png"
+                                                                  ],
+                                                       "sheet":  "07-accessory-06-accessory-brass-pocket-watch-down-sheet.png"
+                                                   }
+                                      }
+                   }
+               ],
+    "composite":  {
+                      "down":  {
+                                   "frameCount":  1,
+                                   "frames":  [
+                                                  "avatar-down-1.png"
+                                              ],
+                                   "sheet":  "avatar-down-sheet.png"
+                               }
+                  },
+    "runtime":  {
+                    "sheet":  "avatar-runtime-sheet.png",
+                    "tileSize":  16,
+                    "framesPerDirection":  2,
+                    "directions":  {
+                                       "down":  {
+                                                    "row":  0,
+                                                    "available":  true,
+                                                    "mirrored":  false,
+                                                    "sourceFrames":  [
+                                                                         0,
+                                                                         0
+                                                                     ]
+                                                },
+                                       "left":  {
+                                                    "row":  1,
+                                                    "available":  false,
+                                                    "mirrored":  false,
+                                                    "sourceFrames":  [
+
+                                                                     ]
+                                                },
+                                       "right":  {
+                                                     "row":  2,
+                                                     "available":  false,
+                                                     "mirrored":  false,
+                                                     "sourceFrames":  [
+
+                                                                      ]
+                                                 },
+                                       "up":  {
+                                                  "row":  3,
+                                                  "available":  false,
+                                                  "mirrored":  false,
+                                                  "sourceFrames":  [
+
+                                                                   ]
+                                              }
+                                   }
+                }
+}

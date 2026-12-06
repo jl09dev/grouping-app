@@ -1,4 +1,39 @@
 <!doctype html>
 <html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>互補分組</title><link rel="stylesheet" href="styles.css"></head>
-<body><div class="app"><header><div class="top"><span id="step" class="muted"></span><button class="btn-ghost" id="reset">重設 demo</button></div><h1 id="title"></h1></header><main><section id="quiz"></section><section id="group" hidden></section><section id="chat" hidden></section><section id="tasks" hidden></section><section id="avatar" hidden></section></main><nav aria-label="主要分頁"></nav><div id="toast" role="status" hidden></div></div><script src="data/roles.js"></script><script src="data/questions.js"></script><script src="data/students.js"></script><script src="data/tasks.js"></script><script src="data/items.js"></script><script src="game/core.js"></script><script src="game/avatar.js"></script><script src="game/street.js"></script><script src="game/chat.js"></script><script src="app.js"></script></body></html>
-
+<body><div class="app"><header><div class="top"><span id="step" class="muted"></span><div class="account-actions"><div id="account" hidden><span id="nickname"></span><button id="choose-class" type="button" class="btn-ghost" data-action="choose-class" hidden>選擇班級</button><button id="notification-bell" type="button" class="btn-ghost" aria-label="通知" aria-expanded="false" aria-controls="notifications-panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17h14l-2-3V9a5 5 0 0 0-10 0v5ZM10 20h4M12 2v2"></path></svg><span id="notification-count" hidden></span></button><button type="button" class="btn-ghost" data-action="signout">登出</button></div><button class="btn-ghost" id="reset" hidden>重設 demo</button></div></div><h1 id="title"></h1><section id="notifications-panel" aria-label="通知清單" hidden><h2>通知</h2><div id="notifications-list"></div></section></header><main><section id="entry"></section><section id="quiz"></section><section id="group" hidden></section><section id="chat" hidden></section><section id="tasks" hidden></section><section id="avatar" hidden></section></main><nav aria-label="主要分頁"></nav><div id="toast" role="status" hidden></div></div><script src="data/roles.js"></script><script src="data/questions.js"></script><script src="data/students.js"></script><script src="data/tasks.js"></script><script src="data/items.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="config.js"></script><script src="game/store.js"></script><script src="game/core.js"></script><script src="game/avatar.js"></script><script src="game/shop.js"></script><script>
+// Live Server 的目錄清單先確認選配零件存在，缺檔時不發出請求。
+(async function () {
+  let optional = new Set();
+  try {
+    // 靜態網站沒有目錄清單，先保留選配接口；Live Server 才自動發現零件。
+    const local = ['localhost','127.0.0.1','[::1]'].includes(location.hostname);
+    const response = local ? await fetch('game/', {cache:'no-store'}) : null;
+    if (response?.ok) {
+      const listing = new DOMParser().parseFromString(await response.text(), 'text/html');
+      optional = new Set([...listing.querySelectorAll('a[href]')].map(link =>
+        new URL(link.getAttribute('href'), new URL('game/', location.href)).pathname));
+    }
+  } catch (_) { /* 選配零件無法查詢時，仍載入必要功能。 */ }
+  // 按規格順序完成載入後才啟動入口畫面。
+  async function load(path) {
+    await new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = path;
+      script.onload = resolve;
+      script.onerror = () => reject(new Error('無法載入 '+path));
+      document.body.appendChild(script);
+    });
+  }
+  for (const path of ['game/tiles.js','game/minigame.js','game/street.js','game/icebreaker.js','game/chat.js','app.js']) {
+    // 選配零件：config.js 的 OPTIONAL_MODULES 有列出（正式網站用），或 Live Server 查得到檔案，才載入。
+    const listed = ((window.CONFIG || {}).OPTIONAL_MODULES || []).includes(path);
+    if (['game/tiles.js','game/icebreaker.js'].includes(path) &&
+        !listed && !optional.has(new URL(path, location.href).pathname)) continue;
+    await load(path);
+  }
+})().catch(error => {
+  const toast = document.querySelector('#toast');
+  toast.textContent = error.message+'，重新整理後再試';
+  toast.hidden = false;
+});
+</script></body></html>

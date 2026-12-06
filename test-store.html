@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>資料層測試</title>
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    // 備案測試分頁刻意停用 BroadcastChannel。
+    if (new URLSearchParams(location.search).has('fallback')) window.BroadcastChannel = undefined;
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="game/store.js"></script>
+</head>
+<body>
+  <main class="app">
+    <h1>資料層測試</h1>
+    <p>以 VS Code Live Server 開啟。自動測試只移除自己建立的資料。</p>
+    <button id="run" class="btn-primary">執行自動測試</button>
+    <pre id="results" role="status"></pre>
+    <article class="card stack">
+      <h2>跨分頁測試</h2>
+      <a href="test-store.html" target="_blank" rel="noopener">另開獨立分頁</a>
+      <label>暱稱<input id="name" type="text"></label>
+      <button id="signin" class="btn-secondary">登入</button>
+      <button id="signout" class="btn-secondary">登出</button>
+      <p id="user">尚未登入</p>
+      <button id="create-room" class="btn-secondary">建立測試班級</button>
+      <label>班級代碼<input id="room-code" type="text" maxlength="6" autocomplete="off"></label>
+      <button id="join-room" class="btn-secondary">加入測試班級</button>
+      <p id="room">尚未加入測試組別</p>
+      <label>測試訊息<input id="message" type="text"></label>
+      <button id="send" class="btn-secondary">新增測試訊息</button>
+      <button id="clear" class="btn-ghost">清除測試訊息</button>
+      <p>一個分頁建立測試班級，另一個分頁用代碼加入，兩人會在同一組；訊息事件會同步顯示。</p>
+      <pre id="events" role="log"></pre>
+    </article>
+    <article class="card stack">
+      <h2>條件更新測試</h2>
+      <button id="update-if" class="btn-secondary">測試 updateIf</button>
+      <p id="update-if-result" role="status"></p>
+    </article>
+  </main>
+  <script>
+    (function () {
+      if (new URLSearchParams(location.search).has('peer')) {
+        document.querySelector('main').hidden = true;
+        return;
+      }
+      const results = document.querySelector('#results'), events = document.querySelector('#events');
+      let room = null, cancelRoom = null;
+      // 顯示本分頁登入狀態。
+      async function showUser() {
+        const user = await Store.currentUser();
+        document.querySelector('#user').textContent = user ? user.display_name + '（' + user.id + '）' : '尚未登入';
+      }
+      // 將操作錯誤顯示於頁面，避免未處理的 Promise 錯誤。
+      function action(id, callback) {
+        document.querySelector(id).addEventListener('click', async function () {
+          try { await callback(); } catch (error) { results.textContent += '\n操作失敗：' + error.message; }
+        });
+      }
+      // 確認測試條件成立。
+      function assert(condition, message) { if (!condition) throw new Error(message); }
+      // 等待另一分頁派送事件，逾時會回報測試失敗。
+      async function waitFor(condition) {
+        const end = Date.now() + 3000;
+        while (!condition()) {
+          if (Date.now() > end) throw new Error('跨分頁通知逾時');
+          await new Promise(resolve => setTimeout(resolve, 20));
+        }
+      }
+      // 建立同源獨立 Store 執行環境，分別測試兩種通知管道。
+      async function peer(fallback) {
+        const frame = document.createElement('iframe');
+        frame.hidden = true;
+        const loaded = new Promise((resolve, reject) => {
+          frame.onload = resolve;
+          frame.onerror = () => reject(new Error('無法載入測試分頁'));
+        });
+        frame.src = 'test-store.html?peer=1' + (fallback ? '&fallback=1' : '');
+        document.body.append(frame);
+        await loaded;
+        assert(frame.contentWindow.Store, '分頁未載入 Store');
+        return frame;
+      }
+      // 執行資料、唯一鍵、條件更新與跨分頁通知的整合測試。
+      async function run() {
+        const button = document.querySelector('#run');
+        if (window.CONFIG.BACKEND !== 'local') {
+          results.textContent = '自動測試只支援 local 模式；supabase 模式請用下方的跨分頁測試與條件更新測試。';
+          return;
+        }
+        if (button.dataset.running) return;
+        button.dataset.running = 'true';
+        results.textContent = '';
+        const cleanup = [], cancellations = [], frames = [];
+        const previousSession = sessionStorage.getItem('ga_db_current_user');
+        const token = crypto.randomUUID();
+        // 記錄測試進度。
+        function pass(text) { results.textContent += '✓ ' + text + '\n'; }
+        // 記錄本次建立的資料，結束時清除。
+        async function create(table, row) {
+          const added = await Store.insert(table, row);
+          cleanup.push([table, added.id]);
+          return added;
+        }
+        try {
+          const user = await Store.signIn('測試-' + token);
+          cleanup.push(['profiles', user.id]);
+          assert((await Store.signIn('  測試-' + token + '  ')).id === user.id, '同暱稱未取得相同帳號');
+          await Store.signOut();
+          assert(await Store.currentUser() === null, '登出失敗');
+          pass('登入、同暱稱重用帳號、登出');
+          for (const table of ['profiles','classes','class_members','groups','tasks','todo_checks','messages','notifications','reward_log','owned_items']) {
+            const row = await create(table, table === 'reward_log' ? {reward_key:token, user_id:user.id, amount:1} : {});
+            assert(row.id && row.created_at, table + ' 缺少自動欄位');
+            assert((await Store.get(table, row.id)).id === row.id, table + ' 查詢失敗');
+            assert((await Store.list(table, {id:row.id, created_at:row.created_at})).length === 1, '多條件查詢失敗');
+            assert((await Store.list(table, {id:row.id, created_at:'不符合'})).length === 0, '條件未全部比較');
+            const updated = await Store.update(table, row.id, table === 'reward_log' ? {amount:2} : {});
+            assert(updated.created_at === row.created_at, '建立時間被改動');
+            assert((await Store.remove(table, row.id)).id === row.id && await Store.get(table, row.id) === null, '刪除失敗');
+          }
+          pass('10 張表新增、查詢、多欄位篩選、更新、刪除');
+          const classRow = await create('classes', {status:'collecting', name:token});
+          const snapshot = await Store.get('classes', classRow.id);
+          snapshot.status = 'grouped';
+          assert((await Store.get('classes', classRow.id)).status === 'collecting', '回傳物件洩漏內部資料');
+          for (const fallback of [false, true]) {
+            const frame = await peer(fallback); frames.push(frame);
+            const other = frame.contentWindow.Store, received = [];
+            cancellations.push(await other.subscribe('messages', {group_id:token}, event => received.push(event)));
+            const message = await create('messages', {group_id:token, text:'新增'});
+            await Store.update('messages', message.id, {text:'修改'});
+            await Store.remove('messages', message.id);
+            await waitFor(() => received.length >= 3);
+            await new Promise(resolve => setTimeout(resolve, 100));
+            assert(received.map(event => event.type).join(',') === 'insert,update,delete', '通知遺漏、重複或順序錯誤');
+            await Store.update('classes', classRow.id, {status:'collecting'});
+            const wins = await Promise.all([
+              Store.updateIf('classes', classRow.id, {status:'collecting'}, {status:'grouping'}),
+              other.updateIf('classes', classRow.id, {status:'collecting'}, {status:'grouping'})
+            ]);
+            assert(wins.filter(Boolean).length === 1, '條件更新有多個勝者');
+            const rewardKey = token + '-' + fallback;
+            const attempts = await Promise.allSettled([
+              Store.insert('reward_log', {reward_key:rewardKey, user_id:user.id, amount:5}),
+              other.insert('reward_log', {reward_key:rewardKey, user_id:user.id, amount:5})
+            ]);
+            attempts.filter(result => result.status === 'fulfilled').forEach(result => cleanup.push(['reward_log', result.value.id]));
+            assert(attempts.filter(result => result.status === 'fulfilled').length === 1, '重複獎勵未拒絕');
+            pass((fallback ? 'storage 備案' : 'BroadcastChannel 與 storage 去重') + '；跨分頁只分組一次、獎勵鍵唯一');
+          }
+          const localEvents = [];
+          const unsubscribe = await Store.subscribe('messages', {group_id:token}, event => localEvents.push(event));
+          cancellations.push(unsubscribe);
+          const message = await create('messages', {group_id:token, text:'本頁'});
+          await create('messages', {group_id:token + '-other', text:'不符合'});
+          assert(localEvents.length === 1, '本頁篩選或通知錯誤');
+          unsubscribe();
+          await Store.update('messages', message.id, {text:'已取消'});
+          assert(localEvents.length === 1, '取消訂閱失敗');
+          assert(await Store.updateIf('classes', classRow.id, {status:'不存在'}, {status:'grouped'}) === false, '條件不符仍更新');
+          pass('本頁訂閱、篩選、取消訂閱、失敗的條件更新、資料副本');
+        } catch (error) {
+          results.textContent += '✗ ' + error.message + '\n';
+        } finally {
+          for (const cancel of cancellations) cancel();
+          for (const [table, id] of cleanup.reverse()) {
+            try { await Store.remove(table, id); } catch (error) { results.textContent += '清理失敗：' + error.message + '\n'; }
+          }
+          for (const frame of frames) frame.remove();
+          if (previousSession === null) sessionStorage.removeItem('ga_db_current_user');
+          else sessionStorage.setItem('ga_db_current_user', previousSession);
+          delete button.dataset.running;
+          await showUser();
+        }
+      }
+      action('#run', run);
+      action('#signin', async () => { await Store.signIn(document.querySelector('#name').value); await showUser(); });
+      action('#signout', async () => { await Store.signOut(); await showUser(); });
+      // 取得登入中的使用者，沒登入時回報錯誤。
+      async function requireUser() {
+        const user = await Store.currentUser();
+        if (!user) throw new Error('先用暱稱登入');
+        return user;
+      }
+      // 產生六碼測試班級代碼。
+      function makeCode() {
+        const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        return Array.from(crypto.getRandomValues(new Uint8Array(6)), value => alphabet[value % alphabet.length]).join('');
+      }
+      // 建立一個測試班級（自己是老師），回傳班級資料。
+      async function createTestClass(user, name) {
+        const code = makeCode();
+        return Store.insert('classes', {id:'class-' + code, code, name, teacher_id:user.id,
+          class_size:2, group_count:1, status:'collecting', demo_fill:false});
+      }
+      // 把自己加入班級並編進第一組，再訂閱這一組的訊息。
+      async function enterRoom(user, classroom, group) {
+        const id = classroom.id + ':' + user.id;
+        const member = await Store.get('class_members', id) || await Store.insert('class_members',
+          {id, class_id:classroom.id, user_id:user.id, ready:true});
+        await Store.update('class_members', member.id, {group_id:group.id});
+        cancelRoom?.();
+        room = group.id;
+        events.textContent = '';
+        cancelRoom = await Store.subscribe('messages', {group_id:room}, event => {
+          events.textContent += JSON.stringify(event) + '\n';
+        });
+        document.querySelector('#room').textContent = '班級代碼 ' + classroom.code + '，組別 ' + group.id;
+      }
+      action('#create-room', async () => {
+        const user = await requireUser();
+        const classroom = await createTestClass(user, '資料層測試');
+        const group = await Store.insert('groups', {class_id:classroom.id, group_no:1});
+        await enterRoom(user, classroom, group);
+      });
+      action('#join-room', async () => {
+        const user = await requireUser();
+        const code = document.querySelector('#room-code').value.trim().toUpperCase();
+        const [classroom] = await Store.list('classes', {code});
+        if (!classroom) throw new Error('找不到這個班級');
+        const id = classroom.id + ':' + user.id;
+        if (!await Store.get('class_members', id)) {
+          await Store.insert('class_members', {id, class_id:classroom.id, user_id:user.id, ready:true});
+        }
+        const [group] = await Store.list('groups', {class_id:classroom.id, group_no:1});
+        if (!group) throw new Error('這個班級還沒有組別');
+        await enterRoom(user, classroom, group);
+      });
+      action('#send', async () => {
+        const user = await requireUser();
+        if (!room) throw new Error('先建立或加入測試班級');
+        const text = document.querySelector('#message').value.trim();
+        if (!text) throw new Error('先輸入訊息');
+        await Store.insert('messages', {group_id:room, user_id:user.id, text});
+      });
+      action('#clear', async () => {
+        if (!room) throw new Error('先建立或加入測試班級');
+        let count = 0;
+        for (const row of await Store.list('messages', {group_id:room})) if (await Store.remove('messages', row.id)) count++;
+        results.textContent += '\n已清除 ' + count + ' 則測試訊息';
+      });
+      action('#update-if', async () => {
+        const user = await requireUser();
+        const output = document.querySelector('#update-if-result');
+        output.textContent = '測試中…';
+        const classroom = await createTestClass(user, 'updateIf 測試');
+        const outcomes = [];
+        for (let attempt = 0; attempt < 2; attempt++) {
+          outcomes.push(await Store.updateIf('classes', classroom.id, {status:'collecting'}, {status:'grouping'}));
+        }
+        output.textContent = outcomes.map((ok, index) => '第 ' + (index + 1) + ' 次：' + (ok ? '成功' : '失敗')).join('、');
+      });
+      showUser().catch(error => { results.textContent = error.message; });
+    })();
+  </script>
+</body>
+</html>
