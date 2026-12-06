@@ -7084,11 +7084,26 @@
 
   // 獨立的五種側髮輪廓資料；之後可換成 A 的分層像素，不需修改組合器。
   const sideHairTemplates = {
-    short: {polygons:[[[46,27],[57,22],[73,23],[83,32],[83,48],[77,56],[74,51],[74,38],[62,36],[56,42],[46,40],[40,35]]]},
-    long: {polygons:[[[47,27],[58,22],[74,24],[84,34],[88,88],[80,94],[74,84],[73,39],[61,37],[56,44],[46,41],[41,35]]]},
-    ponytail: {polygons:[[[47,27],[58,23],[73,24],[83,33],[82,51],[75,55],[73,39],[61,36],[56,42],[45,40],[41,35]],[[81,43],[90,45],[97,58],[95,74],[89,86],[85,77],[88,61],[81,53]]]},
-    braid: {polygons:[[[47,27],[58,23],[73,24],[83,33],[83,51],[76,55],[73,39],[61,37],[56,42],[45,40],[41,35]]],braid:{x:85,y:52,count:7}},
-    bun: {polygons:[[[47,27],[58,23],[73,24],[83,33],[83,50],[76,55],[73,39],[61,36],[56,42],[45,40],[41,35]],[[81,23],[87,20],[94,23],[97,30],[94,37],[87,40],[81,35]]]}
+    short: {
+      polygons:[[[46,27],[57,22],[73,23],[83,32],[83,48],[77,56],[74,51],[74,38],[62,36],[56,42],[46,40],[40,35]]],
+      shadows:[[[80,34],[82,36],[81,46],[78,51],[77,47],[78,38]]]
+    },
+    long: {
+      polygons:[[[47,27],[58,22],[74,24],[84,34],[88,88],[80,94],[74,84],[73,39],[61,37],[56,44],[46,41],[41,35]]],
+      shadows:[[[82,35],[84,38],[87,87],[81,91],[80,87],[82,70]]]
+    },
+    ponytail: {
+      polygons:[[[47,27],[58,23],[73,24],[83,33],[82,51],[75,55],[73,39],[61,36],[56,42],[45,40],[41,35]],[[81,43],[90,45],[97,58],[95,74],[89,86],[85,77],[88,61],[81,53]]],
+      shadows:[[[80,34],[82,36],[80,49],[77,51],[76,45],[77,37]],[[92,57],[95,60],[93,72],[89,80],[88,76],[91,65]]]
+    },
+    braid: {
+      polygons:[[[47,27],[58,23],[73,24],[83,33],[83,51],[76,55],[73,39],[61,37],[56,42],[45,40],[41,35]]],
+      shadows:[[[80,34],[82,36],[81,49],[77,52],[76,46],[77,37]]],braid:{x:85,y:52,count:7}
+    },
+    bun: {
+      polygons:[[[47,27],[58,23],[73,24],[83,33],[83,50],[76,55],[73,39],[61,36],[56,42],[45,40],[41,35]],[[81,23],[87,20],[94,23],[97,30],[94,37],[87,40],[81,35]]],
+      shadows:[[[80,34],[82,36],[81,48],[77,52],[76,46],[77,37]],[[92,24],[95,29],[92,35],[89,37],[89,31]]]
+    }
   };
   const roleSideHair = {IMP:'short',CF:'long',PL:'long',ME:'short',SP:'ponytail',CO:'short',TW:'braid',RI:'short'};
   const sideSprites = new Map(), layerPalettes = new WeakMap(), worldPoses = new WeakMap();
@@ -7106,7 +7121,13 @@
       if(kind==='eye' && (y<42 || y>56 || Math.max(r,g,b)-Math.min(r,g,b)<28 || (r>180&&r-g>27&&b>=g-12)))continue;
       const key=[r,g,b].join(',');counts.set(key,(counts.get(key)||0)+1);
     }
-    const tones=[...counts].sort((a,b)=>b[1]-a[1]).slice(0,2).map(([key])=>key.split(',').map(Number));
+    let ranked=[...counts].sort((a,b)=>b[1]-a[1]);
+    if(kind==='hair'){
+      // 原稿常把深棕描邊列為第二常見色；有實際髮色時，不以描邊當大片陰影。
+      const fills=ranked.filter(([key])=>{const [r,g,b]=key.split(',').map(Number);return !(r<80&&g<60&&b<60);});
+      if(fills.length)ranked=fills;
+    }
+    const tones=ranked.slice(0,2).map(([key])=>key.split(',').map(Number));
     if(!tones.length)tones.push(kind==='eye'?[55,45,40]:[90,75,65]);
     if(tones.length===1)tones.push(tones[0].map(value=>Math.round(value*.7)));
     tones.sort((a,b)=>(b[0]*3+b[1]*6+b[2])-(a[0]*3+a[1]*6+a[2]));
@@ -7115,26 +7136,32 @@
 
   // 把輪廓以整數像素掃描，四鄰接邊界是一像素深色外框，避免路徑反鋸齒。
   function sideHair(name,palette) {
-    const template=sideHairTemplates[name],polygons=template.polygons.slice();
+    const template=sideHairTemplates[name],polygons=template.polygons.slice(),shadows=template.shadows.slice();
     if(template.braid)for(let i=0;i<template.braid.count;i++){
       const {x,y}=template.braid,dx=i%2?1:0,top=y+i*5;
       polygons.push([[x+dx,top],[x+5+dx,top+3],[x+3+dx,top+7],[x-2+dx,top+4]]);
+      shadows.push([[x+3+dx,top+2],[x+5+dx,top+3],[x+3+dx,top+6],[x+2+dx,top+4]]);
     }
-    const mask=new Uint8Array(128*128);
-    for(const points of polygons)for(let y=19;y<100;y++)for(let x=34;x<100;x++){
-      let inside=false;
-      for(let i=0,j=points.length-1;i<points.length;j=i++){
-        const [ax,ay]=points[i],[bx,by]=points[j];
-        if((ay>y+.5)!==(by>y+.5) && x+.5<(bx-ax)*(y+.5-ay)/(by-ay)+ax)inside=!inside;
+    // 陰影與頭髮分開掃描；填色時仍必須通過頭髮遮罩，外部一律透明。
+    function rasterize(shapes){
+      const mask=new Uint8Array(128*128);
+      for(const points of shapes)for(let y=19;y<100;y++)for(let x=34;x<100;x++){
+        let inside=false;
+        for(let i=0,j=points.length-1;i<points.length;j=i++){
+          const [ax,ay]=points[i],[bx,by]=points[j];
+          if((ay>y+.5)!==(by>y+.5) && x+.5<(bx-ax)*(y+.5-ay)/(by-ay)+ax)inside=!inside;
+        }
+        if(inside)mask[y*128+x]=1;
       }
-      if(inside)mask[y*128+x]=1;
+      return mask;
     }
+    const mask=rasterize(polygons),shadowMask=rasterize(shadows);
     const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
     const ctx=canvas.getContext('2d'),image=ctx.createImageData(128,128),outline=hexRgb(ink);
     for(let y=1;y<127;y++)for(let x=1;x<127;x++){
       const i=y*128+x;if(!mask[i])continue;
       const edge=!mask[i-1]||!mask[i+1]||!mask[i-128]||!mask[i+128];
-      image.data.set([...(edge?outline:x>75||y%13===0?palette.dark:palette.main),255],i*4);
+      image.data.set([...(edge?outline:shadowMask[i]?palette.dark:palette.main),255],i*4);
     }
     ctx.putImageData(image,0,0);return canvas;
   }
@@ -7191,7 +7218,7 @@
     const key=JSON.stringify([role,parts,avatar.hat,avatar.acc]);
     if(sideSprites.has(key))return sideSprites.get(key);
     const source=slot=>wardrobeLayer(parts[slot] || roleWardrobe(role)[slot] || 'SH-'+slot,false,parts.colors?.[slot]);
-    const hair=commonPalette(source('hair')),pants=commonPalette(source(parts.bottom?'bottom':'dress')),
+    const hair=commonPalette(source('hair'),'hair'),pants=commonPalette(source(parts.bottom?'bottom':'dress')),
       shoes=commonPalette(source('shoes')),cloth=commonPalette(source(parts.outer?'outer':parts.dress?'dress':'top'));
     const skin=commonPalette(source('skin'),'skin').main,eye=commonPalette(wardrobeLayer(role+'-face'),'eye');
     const [body,pantsPixels,shoesPixels,hoodie,face,hairPixels]=shaperSidePixels;
