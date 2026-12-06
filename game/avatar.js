@@ -1172,6 +1172,7 @@
     .ga-wear h2 { font-size:24px; }
     .ga-wear canvas { display:block; image-rendering:pixelated; }
     .ga-wear .ga-wear-preview { margin-inline:auto; width:320px; max-width:100%; height:auto; }
+    .ga-wear [data-move] { min-width:44px; min-height:44px; touch-action:manipulation; }
     .ga-wear button {
       min-width:44px; min-height:44px; padding:var(--ga-s1) var(--ga-s2);
       border:1px solid var(--c-ink); border-radius:0; color:var(--c-text);
@@ -6650,7 +6651,8 @@
       const face = wardrobeArt[id]?.slot === 'face';
       const highlight = Math.min(r, g, b) > 210;
       const blush = row > 51 && r > 180 && r - g > 27 && b >= g - 12;
-      if (face && (row >= 59 || highlight || blush)) continue;
+      const faceGlint = face && Math.min(r, g, b) >= 155 && Math.max(r, g, b) - Math.min(r, g, b) < 37;
+      if (face && (row >= 59 || highlight || faceGlint || blush)) continue;
       if (wardrobeArt[id]?.slot === 'shoes' && Math.min(r, g, b) > 195) continue;
       const gold = r > 155 && g > 113 && g - b > 42 && r - g < 75;
       if ((id === 'RI-outer' && (r - g > 30 || g > r + 8)) ||
@@ -6756,10 +6758,26 @@
   function rolePreset(role) {
     if (role === 'SH') return {...window.DEFAULT_AVATAR, ...shaperAvatar, hairColor: '', outfitColor: ''};
     if (role === 'IMP') return {...executorAvatar};
-    return {...window.DEFAULT_AVATAR, role, preset: 'role'};
+    return {...window.DEFAULT_AVATAR, role, preset: 'role',hairColor:'',outfitColor:''};
   }
-  const hairColors = window.HAIR_COLORS || {};
-  const outfitColors = window.OUTFIT_COLORS || {};
+  // 測試頁或整合分支尚未提供色票時，仍可使用換裝色票。
+  const hairColors = window.HAIR_COLORS || {
+    black: {name: '黑', main: '#2B2B2B', dark: '#151515'},
+    brown: {name: '棕', main: '#7A4B2A', dark: '#4E2E18'},
+    blonde: {name: '金', main: '#E3B54A', dark: '#B0852A'},
+    pink: {name: '粉紅', main: '#F2A6C2', dark: '#C77594'},
+    blue: {name: '藍', main: '#6FA8DC', dark: '#3F78AC'},
+    silver: {name: '銀', main: '#C9CDD2', dark: '#8E949B'},
+    orange: {name: '橘', main: '#EE8D49', dark: '#A9502E'}
+  };
+  const outfitColors = window.OUTFIT_COLORS || {
+    sky: {name: '天空藍', main: '#8EC5EA', dark: '#5A93BA'},
+    lemon: {name: '檸檬黃', main: '#F6DE7A', dark: '#C9AE4A'},
+    mint: {name: '薄荷綠', main: '#9ED9B5', dark: '#68A982'},
+    peach: {name: '蜜桃粉', main: '#F7B9A6', dark: '#C98672'},
+    lilac: {name: '淡紫', main: '#C6B3E6', dark: '#957FB8'},
+    cream: {name: '奶油白', main: '#F3EBDD', dark: '#C9BCA6'}
+  };
   const faceColors = {...hairColors, ...outfitColors};
   const roleLooks = window.ROLE_LOOKS || {};
   const signaturePixels = {
@@ -7007,170 +7025,13 @@
     ctx.restore();
   }
 
-  // 畫出地圖小人或原尺寸正面預覽，座標是腳底中心。
-  function drawAvatarArt(ctx, avatar, x, y, scale=1, frame=0, facing='down', nativePreview=false, walking=false) {
-    if (facing === 'down' && avatar.wardrobe) {
-      const sprite = wardrobeComposite(avatar.wardrobe, avatar.role);
-      ctx.imageSmoothingEnabled = false;
-      if (nativePreview) ctx.drawImage(sprite, x - 64 * scale, y - 112 * scale, 128 * scale, 128 * scale);
-      else ctx.drawImage(sprite, 16, 16, 96, 96, x - 8 * scale, y - (16 + (frame ? 1 : 0)) * scale, 16 * scale, 16 * scale);
-      return;
-    }
-    const isShaper = hasShaperLook(avatar);
-    const portraitRole = avatar.preset === 'executor' ? 'IMP' : avatar.preset === 'role' ? avatar.role : isShaper ? 'SH' : '';
-    const portrait = facing === 'down' ? rolePortraits[portraitRole] : undefined;
-    if (portrait || ((facing === 'left' || facing === 'right') && isShaper)) {
-      let sprite;
-      if (portrait) {
-        if (!portraitCanvases.has(portraitRole)) {
-          const canvas = decodeLayer(portrait.pixels);
-          if (portraitRole === 'IMP') canvas.getContext('2d').drawImage(wardrobeLayer('IMP-watch'), 0, 0);
-          portraitCanvases.set(portraitRole, canvas);
-        }
-        sprite = portraitCanvases.get(portraitRole);
-      } else if (nativePreview && !walking) {
-        sprite = getShaperSide();
-      } else {
-        sprite = getShaperWalk()[nativePreview ? frame % 4 : frame ? 2 : 0];
-      }
-      ctx.imageSmoothingEnabled = false;
-      ctx.save();
-      ctx.translate(x, y);
-      if (facing === 'right') ctx.scale(-1, 1);
-      if (nativePreview) {
-        ctx.drawImage(sprite, -64 * scale, -112 * scale, 128 * scale, 128 * scale);
-      } else {
-        const hop = facing === 'down' && frame ? scale : 0;
-        ctx.drawImage(sprite, 16, 16, 96, 96, -8 * scale, -16 * scale - hop, 16 * scale, 16 * scale);
-      }
-      ctx.restore();
-      return;
-    }
-    if (nativePreview && facing === 'down') {
-      drawPreview(ctx, avatar, x, y, frame, scale);
-      return;
-    }
-    if (nativePreview) scale *= 6;
-    ctx.imageSmoothingEnabled = false;
-    const left = Math.round(x - 8 * scale), top = Math.round(y - 16 * scale);
-    const side = facing === 'left' || facing === 'right', back = facing === 'up';
-    ctx.save();
-    // 讀取對應部位的商品色。
-    const color = slot => itemById.get(avatar[slot])?.color || ink;
-    const fair = avatar.skin === 'skin-1';
-    const red = avatar.hair === 'hair-spiky';
-    const skin = fair ? fairSkin : color('skin');
-    const hairPalette = hairColors[avatar.hairColor];
-    const outfitPalette = outfitColors[avatar.outfitColor];
-    const hair = hairPalette?.main || (red ? redHair.R : color('hair'));
-    const hairShade = hairPalette?.dark || ink;
-    const hoodie = avatar.outfit === 'outfit-hoodie';
-    const cloth = outfitPalette?.main || (hoodie ? redHair.R : color('outfit'));
-    const fold = outfitPalette?.dark || ink;
-    // 以腳底為基準畫矩形，朝左時逐格鏡射。
-    function pixel(px,py,w,h,fill=ink) {
-      const dx = facing === 'left' ? 16-px-w : px;
-      ctx.fillStyle = fill;
-      ctx.fillRect(left+dx*scale,top+py*scale,w*scale,h*scale);
-    }
-
-    // 把正面素材逐格疊上，透明格保留下方部件。
-    function layer(rows, px, py, palette) {
-      for (const [row, line] of rows.entries()) {
-        for (let column = 0; column < line.length; column++) {
-          const fill = palette[line[column]];
-          if (fill) pixel(px + column, py + row, 1, 1, fill);
-        }
-      }
-    }
-
-    if (fair && !side && !back) {
-      layer(fairHead, 3, 1, { '#': ink, S: skin });
-      pixel(2,5,1,2,skin); pixel(13,5,1,2,skin);
-      pixel(7,7,2,2,skin);
-    } else {
-      pixel(3,1,10,7); pixel(4,0,8,8);
-      pixel(4,2,8,5,skin); pixel(5,7,6,1,skin);
-    }
-    if (red && !side && !back) layer(redFringe, 3, 0, hairPalette ? {D:hairShade,R:hair,H:hair} : redHair);
-    else { pixel(4,1,8,2,hair); pixel(3,3,2,3,hairShade); }
-    if (back) pixel(4,2,8,6,hair);
-    else if (side) {
-      pixel(4,3,3,4,hair); pixel(10,4,2,2); pixel(10,4,1,1,light); pixel(11,6,1,1,'#E57399');
-    } else {
-      pixel(5,4,2,2); pixel(9,4,2,2); pixel(5,4,1,1,light); pixel(9,4,1,1,light);
-      pixel(4,6,2,1,'#E57399'); pixel(10,6,2,1,'#E57399'); pixel(8,6,1,1);
-    }
-    if (avatar.hair === 'hair-long') { pixel(3,5,2,5,hair); pixel(11,5,2,5,hair); }
-    if (avatar.hair === 'hair-bun') { pixel(2,0,3,2,hair); pixel(1,1,2,2,hair); }
-    if (red && (side || back)) {
-      pixel(5,0,1,3,hairShade); pixel(8,0,1,3,hair); pixel(11,0,1,2,hair);
-    }
-
-    pixel(3,9,10,4); pixel(4,8,8,6); pixel(5,9,6,4,cloth);
-    pixel(10,9,1,4,fold);
-    pixel(4,10,1,2,skin); pixel(11,10,1,2,skin);
-    if (fair && !side && !back) {
-      pixel(7,8,2,1,skin);
-      pixel(3,11,1,1,skin); pixel(12,11,1,1,skin);
-    }
-    if (hoodie) {
-      pixel(7,10,2,3,ink);
-      pixel(5,13,6,1);
-    }
-    if (avatar.outfit === 'outfit-tee') pixel(6,10,2,1,light);
-    if (avatar.outfit === 'outfit-suit' && !back) { pixel(7,9,2,3,light); pixel(8,10,1,2,ink); }
-    if (avatar.outfit === 'outfit-lab' && !back) pixel(8,10,1,3,ink);
-    pixel(side ? 5 : 7,10,1,2,cloth);
-    pixel(5+(side && frame ? 1 : 0),14,2,frame ? 1 : 2);
-    pixel(9-(side && frame ? 1 : 0),14,2,frame ? 2 : 1);
-    if (hoodie) {
-      pixel(5+(side && frame ? 1 : 0),frame ? 14 : 15,2,1,redHair.R);
-      pixel(9-(side && frame ? 1 : 0),frame ? 15 : 14,2,1,redHair.R);
-    }
-
-    if (avatar.hat === 'hat-cap') {
-      pixel(4,0,8,3); pixel(5,1,6,1,color('hat'));
-      if (!back) { pixel(8,2,6,2); pixel(9,2,4,1,color('hat')); }
-    }
-    if (avatar.hat === 'hat-crown') {
-      pixel(3,1,10,3); pixel(4,2,8,1,color('hat'));
-      for (const px of [4,7,11]) pixel(px,0,1,2,gold);
-    }
-    if (avatar.hat === 'hat-grad') { pixel(2,0,12,2,color('hat')); pixel(6,2,5,1); if (!back) pixel(12,2,1,2,gold); }
-    if (avatar.acc === 'acc-glasses' && !back) {
-      const frames = color('acc');
-      if (side) { pixel(7,3,6,1,frames); pixel(12,4,1,2,frames); }
-      else {
-        pixel(5,3,7,1,frames); pixel(5,4,1,2,frames); pixel(7,4,1,2,frames);
-        pixel(9,4,1,2,frames); pixel(11,4,1,2,frames);
-      }
-    }
-    if (avatar.acc === 'acc-laptop') { pixel(10,9,5,4); pixel(11,10,3,2,color('acc')); }
-    if (avatar.acc === 'acc-coffee') { pixel(11,9,4,4); pixel(12,10,2,2,color('acc')); pixel(11,9,4,1,light); }
-    drawSignature(avatar, pixel, false);
-    ctx.restore();
-  }
-
   const savedSprites = new Map();
 
   // 將 main 的已驗證部位轉成 A 的圖層；不把額外 wardrobe 欄位寫入資料庫。
   function savedSprite(avatar) {
     const key=JSON.stringify([avatar.role,...slots.map(slot=>avatar[slot.id]),avatar.hairColor,avatar.outfitColor]);
     if(savedSprites.has(key))return savedSprites.get(key);
-    const role=wardrobeRole(null,avatar.role),parts=roleWardrobe(role);
-    parts.skin=avatar.skin==='skin-3'?'skin-3':avatar.skin==='skin-2'?'SH-skin':role+'-skin';
-    if(avatar.hair==='hair-long')parts.hair='PL-hair';
-    if(avatar.hair==='hair-bun')parts.hair='SP-hair';
-    if(avatar.hair==='hair-spiky')parts.hair='SH-hair';
-    const outfitRole={'outfit-hoodie':'SH','outfit-suit':'IMP','outfit-lab':'SP'}[avatar.outfit];
-    if(outfitRole){
-      delete parts.dress;delete parts.outer;
-      const outfit=roleWardrobe(outfitRole);
-      for(const slot of ['top','bottom','outer'])if(outfit[slot])parts[slot]=outfit[slot];
-    }
-    parts.colors={hair:avatar.hairColor};
-    for(const slot of fabricSlots)parts.colors[slot]=avatar.outfitColor;
+    const role=wardrobeRole(avatar.wardrobe,avatar.role),parts=selectedAvatarParts(avatar);
     const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
     const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
     ctx.drawImage(wardrobeComposite(parts,role),0,0);
@@ -7200,23 +7061,305 @@
     savedSprites.set(key,canvas);return canvas;
   }
 
-  // 公開入口維持七個參數；A 測試頁原有的額外預覽參數仍向下相容。
+  // 原稿預覽沿用 A 的部件；正式穿搭只轉接 main 已驗證的欄位。
+  function selectedAvatarParts(avatar) {
+    const role=wardrobeRole(avatar.wardrobe,avatar.role),parts=roleWardrobe(role);
+    if(avatar.wardrobe)return {...avatar.wardrobe,role,colors:{...avatar.wardrobe.colors}};
+    if(avatar.preset){parts.colors={hair:avatar.hairColor};for(const slot of fabricSlots)parts.colors[slot]=avatar.outfitColor;return parts;}
+    if(hasShaperLook(avatar))return parts;
+    parts.skin=avatar.skin==='skin-3'?'skin-3':avatar.skin==='skin-2'?'SH-skin':role+'-skin';
+    if(avatar.hair==='hair-long')parts.hair='PL-hair';
+    if(avatar.hair==='hair-bun')parts.hair='SP-hair';
+    if(avatar.hair==='hair-spiky')parts.hair='SH-hair';
+    const outfitRole={'outfit-hoodie':'SH','outfit-suit':'IMP','outfit-lab':'SP'}[avatar.outfit];
+    if(outfitRole){
+      delete parts.dress;delete parts.outer;
+      const outfit=roleWardrobe(outfitRole);
+      for(const slot of ['top','bottom','outer'])if(outfit[slot])parts[slot]=outfit[slot];
+    }
+    parts.colors={hair:avatar.hairColor};
+    for(const slot of fabricSlots)parts.colors[slot]=avatar.outfitColor;
+    return parts;
+  }
+
+  // 獨立的五種側髮輪廓資料；之後可換成 A 的分層像素，不需修改組合器。
+  const sideHairTemplates = {
+    short: {polygons:[[[46,27],[57,22],[73,23],[83,32],[83,48],[77,56],[74,51],[74,38],[62,36],[56,42],[46,40],[40,35]]]},
+    long: {polygons:[[[47,27],[58,22],[74,24],[84,34],[88,88],[80,94],[74,84],[73,39],[61,37],[56,44],[46,41],[41,35]]]},
+    ponytail: {polygons:[[[47,27],[58,23],[73,24],[83,33],[82,51],[75,55],[73,39],[61,36],[56,42],[45,40],[41,35]],[[81,43],[90,45],[97,58],[95,74],[89,86],[85,77],[88,61],[81,53]]]},
+    braid: {polygons:[[[47,27],[58,23],[73,24],[83,33],[83,51],[76,55],[73,39],[61,37],[56,42],[45,40],[41,35]]],braid:{x:85,y:52,count:7}},
+    bun: {polygons:[[[47,27],[58,23],[73,24],[83,33],[83,50],[76,55],[73,39],[61,36],[56,42],[45,40],[41,35]],[[81,23],[87,20],[94,23],[97,30],[94,37],[87,40],[81,35]]]}
+  };
+  const roleSideHair = {IMP:'short',CF:'long',PL:'long',ME:'short',SP:'ponytail',CO:'short',TW:'braid',RI:'short'};
+  const sideSprites = new Map(), layerPalettes = new WeakMap(), worldPoses = new WeakMap();
+
+  // 每張來源圖只統計一次；選非透明像素最常見的兩色，依亮度區分主色及暗色。
+  function commonPalette(canvas, kind='cloth') {
+    let cached=layerPalettes.get(canvas);
+    if(!cached){cached={};layerPalettes.set(canvas,cached);}
+    if(cached[kind])return cached[kind];
+    const {data}=canvas.getContext('2d').getImageData(0,0,128,128),counts=new Map();
+    for(let i=0;i<data.length;i+=4){
+      const r=data[i],g=data[i+1],b=data[i+2],y=Math.floor(i/512);
+      if(!data[i+3] || r+g+b<55)continue;
+      if(kind==='skin' && !(r>130 && r-g>16 && g-b>8))continue;
+      if(kind==='eye' && (y<42 || y>56 || Math.max(r,g,b)-Math.min(r,g,b)<28 || (r>180&&r-g>27&&b>=g-12)))continue;
+      const key=[r,g,b].join(',');counts.set(key,(counts.get(key)||0)+1);
+    }
+    const tones=[...counts].sort((a,b)=>b[1]-a[1]).slice(0,2).map(([key])=>key.split(',').map(Number));
+    if(!tones.length)tones.push(kind==='eye'?[55,45,40]:[90,75,65]);
+    if(tones.length===1)tones.push(tones[0].map(value=>Math.round(value*.7)));
+    tones.sort((a,b)=>(b[0]*3+b[1]*6+b[2])-(a[0]*3+a[1]*6+a[2]));
+    return cached[kind]={main:tones[0],dark:tones[1]};
+  }
+
+  // 把輪廓以整數像素掃描，四鄰接邊界是一像素深色外框，避免路徑反鋸齒。
+  function sideHair(name,palette) {
+    const template=sideHairTemplates[name],polygons=template.polygons.slice();
+    if(template.braid)for(let i=0;i<template.braid.count;i++){
+      const {x,y}=template.braid,dx=i%2?1:0,top=y+i*5;
+      polygons.push([[x+dx,top],[x+5+dx,top+3],[x+3+dx,top+7],[x-2+dx,top+4]]);
+    }
+    const mask=new Uint8Array(128*128);
+    for(const points of polygons)for(let y=19;y<100;y++)for(let x=34;x<100;x++){
+      let inside=false;
+      for(let i=0,j=points.length-1;i<points.length;j=i++){
+        const [ax,ay]=points[i],[bx,by]=points[j];
+        if((ay>y+.5)!==(by>y+.5) && x+.5<(bx-ax)*(y+.5-ay)/(by-ay)+ax)inside=!inside;
+      }
+      if(inside)mask[y*128+x]=1;
+    }
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
+    const ctx=canvas.getContext('2d'),image=ctx.createImageData(128,128),outline=hexRgb(ink);
+    for(let y=1;y<127;y++)for(let x=1;x<127;x++){
+      const i=y*128+x;if(!mask[i])continue;
+      const edge=!mask[i-1]||!mask[i+1]||!mask[i-128]||!mask[i+128];
+      image.data.set([...(edge?outline:x>75||y%13===0?palette.dark:palette.main),255],i*4);
+    }
+    ctx.putImageData(image,0,0);return canvas;
+  }
+
+  // 保留 A 的輪廓，僅將布料或眼睛換成正面部件的顏色。
+  function recolorSide(source,palette,kind='cloth') {
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
+    const ctx=canvas.getContext('2d');ctx.drawImage(source,0,0);
+    const image=ctx.getImageData(0,0,128,128),data=image.data;
+    for(let i=0;i<data.length;i+=4){
+      const r=data[i],g=data[i+1],b=data[i+2],y=Math.floor(i/512);
+      if(!data[i+3]||r+g+b<55)continue;
+      if(kind==='eye' && !(y>=42&&y<=57&&r>g*1.2&&r>b*1.15))continue;
+      data.set(r+g+b>190?palette.main:palette.dark,i);
+    }
+    ctx.putImageData(image,0,0);return canvas;
+  }
+
+  // 裁出形塑者每格的腿和鞋子，以色相分開鞋與褲，再沿用該角色配色。
+  function sideLegs(frame,pants,shoes) {
+    const canvas=decodeLayer(shaperWalkPixels[frame]),ctx=canvas.getContext('2d');
+    const image=ctx.getImageData(0,0,128,128),data=image.data;
+    for(let i=0;i<data.length;i+=4){
+      const y=Math.floor(i/512),r=data[i],g=data[i+1],b=data[i+2];
+      if(y<92){data[i+3]=0;continue;}
+      if(!data[i+3]||r+g+b<55)continue;
+      const palette=r>g*1.25&&r>b*1.15?shoes:pants;
+      data.set(r+g+b>120?palette.main:palette.dark,i);
+    }
+    ctx.putImageData(image,0,0);return canvas;
+  }
+
+  // 買過的帽子與配件仍使用 main 的商品 ID，不寫入任何新穿搭欄位。
+  function sideAccessories(ctx,avatar,role) {
+    const detail=(x,y,w,h,color=ink)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
+    const color=itemById.get(avatar.hat)?.color;
+    if(avatar.hat==='hat-cap'){
+      detail(44,22,38,12);detail(46,24,34,8,color);detail(37,31,23,4,color);
+    }else if(avatar.hat==='hat-crown'){
+      detail(44,25,36,7,color);for(const x of [46,60,74])detail(x,20,4,8,gold);
+    }else if(avatar.hat==='hat-grad'){
+      detail(40,23,44,5,color);detail(52,28,23,5,color);detail(81,28,2,12,gold);
+    }
+    const accessory=itemById.get(avatar.acc)?.color;
+    if(avatar.acc==='acc-glasses'){detail(44,47,21,2,accessory);detail(44,48,10,7,accessory);detail(46,49,6,4,light);}
+    if(avatar.acc==='acc-laptop'){detail(47,78,21,14);detail(49,80,17,10,accessory);}
+    if(avatar.acc==='acc-coffee'){detail(45,78,9,12,accessory);detail(44,77,11,3,light);}
+    drawSignature({...avatar,role},detail,true);
+  }
+
+  // 分層組合並快取站姿及四格步伐；SH 專用分支永遠使用 A 的原稿。
+  function generatedSide(avatar) {
+    const role=wardrobeRole(avatar.wardrobe,avatar.role),parts=selectedAvatarParts(avatar);
+    const key=JSON.stringify([role,parts,avatar.hat,avatar.acc]);
+    if(sideSprites.has(key))return sideSprites.get(key);
+    const source=slot=>wardrobeLayer(parts[slot] || roleWardrobe(role)[slot] || 'SH-'+slot,false,parts.colors?.[slot]);
+    const hair=commonPalette(source('hair')),pants=commonPalette(source(parts.bottom?'bottom':'dress')),
+      shoes=commonPalette(source('shoes')),cloth=commonPalette(source(parts.outer?'outer':parts.dress?'dress':'top'));
+    const skin=commonPalette(source('skin'),'skin').main,eye=commonPalette(wardrobeLayer(role+'-face'),'eye');
+    const [body,pantsPixels,shoesPixels,hoodie,face,hairPixels]=shaperSidePixels;
+    let stand,walk;
+    if(role==='SH' && parts.skin==='SH-skin' && !parts.colors?.hair && ![...fabricSlots].some(slot=>parts.colors?.[slot])){
+      stand=getShaperSide();walk=getShaperWalk();
+    }else{
+      const upper=document.createElement('canvas');upper.width=upper.height=128;
+      const ctx=upper.getContext('2d');ctx.imageSmoothingEnabled=false;
+      ctx.drawImage(decodeLayer(body,{skin,skinReference:591}),0,0);
+      ctx.drawImage(recolorSide(decodeLayer(pantsPixels),pants),0,0);
+      ctx.drawImage(recolorSide(decodeLayer(shoesPixels),shoes),0,0);
+      ctx.drawImage(recolorSide(decodeLayer(hoodie),cloth),0,0);
+      const eyes=recolorSide(decodeLayer(face),eye,'eye');
+      ctx.save();ctx.translate(128,0);ctx.scale(-1,1);ctx.drawImage(eyes,60,36,26,31,60,36,26,31);ctx.restore();
+      let name=roleSideHair[role] || 'short';
+      if(!avatar.preset&&!avatar.wardrobe){if(avatar.hair==='hair-long')name='long';if(avatar.hair==='hair-bun')name='bun';}
+      ctx.drawImage(role==='SH'?recolorSide(decodeLayer(hairPixels,{warmHair:true}),hair):sideHair(name,hair),0,0);
+      stand=upper;
+      walk=Array.from({length:4},(_,frame)=>{
+        const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
+        const output=canvas.getContext('2d');output.imageSmoothingEnabled=false;
+        output.drawImage(sideLegs(frame,pants,shoes),0,0);
+        output.drawImage(upper,0,0,128,92,0,frame%2?-1:0,128,92);
+        return canvas;
+      });
+    }
+    // 站姿與動畫各自烘焙配件；右側只鏡射左側的完整結果。
+    const bake=(source,offset=0)=>{
+      const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
+      const ctx=canvas.getContext('2d');ctx.drawImage(source,0,0);ctx.translate(0,offset);sideAccessories(ctx,avatar,role);return canvas;
+    };
+    const mirror=source=>{
+      const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
+      const ctx=canvas.getContext('2d');ctx.translate(128,0);ctx.scale(-1,1);ctx.drawImage(source,0,0);return canvas;
+    };
+    const left=[bake(stand),...walk.map((sprite,frame)=>bake(sprite,frame%2?-1:0))],result={left,right:left.map(mirror)};
+    if(sideSprites.size>=128)sideSprites.delete(sideSprites.keys().next().value);
+    sideSprites.set(key,result);return result;
+  }
+
+  // 街道仍傳原本的兩格參數；以位移和時鐘補足四格，不修改街道或組員資料。
+  function streetWalkFrame(ctx,avatar,x,y,frame) {
+    let tracks=worldPoses.get(ctx);if(!tracks){tracks=[];worldPoses.set(ctx,tracks);}
+    const time=performance.now(),key=JSON.stringify([avatar.role,avatar.skin,avatar.hair,avatar.hairColor,avatar.outfit,avatar.outfitColor,avatar.hat,avatar.acc]);
+    let track=tracks.filter(item=>item.key===key&&time-item.time<300).sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0];
+    const moved=Boolean(frame)||(track&&Math.hypot(track.x-x,track.y-y)>.01);
+    if(!track||Math.hypot(track.x-x,track.y-y)>32){track={key};tracks.push(track);}
+    if(moved)track.movingUntil=time+190;
+    const moving=moved||time<(track.movingUntil||0);
+    Object.assign(track,{x,y,time});
+    if(tracks.length>64)tracks.splice(0,tracks.length-64);
+    return moving?Math.floor(time/150)%4:-1;
+  }
+
+  // 公開七個參數不變；原尺寸測試另可傳 walking，精確指定四格影格。
   function drawAvatar(ctx,avatar,x,y,scale=1,frame=0,facing='down') {
     const nativePreview=arguments[7]||false,walking=arguments[8]||false;
-    if(avatar.wardrobe||avatar.preset){drawAvatarArt(ctx,avatar,x,y,scale,frame,facing,nativePreview,walking);return;}
-    if(facing!=='down'){drawAvatarArt(ctx,avatar,x,y,scale,frame,facing,nativePreview,walking);return;}
-    const sprite=savedSprite(avatar);ctx.imageSmoothingEnabled=false;
+    ctx.imageSmoothingEnabled=false;
+    let sprite;
+    if(facing==='left'||facing==='right'){
+      const pose=nativePreview?(walking?((frame%4)+4)%4:-1):streetWalkFrame(ctx,avatar,x,y,frame);
+      sprite=generatedSide(avatar)[facing][pose+1];
+    }else if(avatar.wardrobe)sprite=wardrobeComposite(avatar.wardrobe,avatar.role);
+    else if(avatar.preset || hasShaperLook(avatar)){
+      const role=wardrobeRole(null,avatar.role);
+      if(!portraitCanvases.has(role)){
+        const canvas=decodeLayer(rolePortraits[role].pixels);
+        if(role==='IMP')canvas.getContext('2d').drawImage(wardrobeLayer('IMP-watch'),0,0);
+        portraitCanvases.set(role,canvas);
+      }
+      sprite=portraitCanvases.get(role);
+    }else sprite=savedSprite(avatar);
     if(nativePreview)ctx.drawImage(sprite,x-64*scale,y-112*scale,128*scale,128*scale);
-    else ctx.drawImage(sprite,16,16,96,96,x-8*scale,y-(16+(frame?1:0))*scale,16*scale,16*scale);
+    else ctx.drawImage(sprite,16,16,96,96,x-8*scale,y-(16+((facing==='up'||facing==='down')&&frame?1:0))*scale,16*scale,16*scale);
   }
 
   // 顯示部件、價格與即時試穿。
+  // 建立換裝屋內的試走區，直接繪製目前試穿的造型。
+  function makeFittingMap(view, currentAvatar) {
+    const map = view.querySelector('[data-fitting-map]');
+    const canvas = map.querySelector('canvas');
+    const ctx = canvas.getContext('2d');
+    const floor = document.createElement('canvas');
+    floor.width = canvas.width;
+    floor.height = canvas.height;
+    const ground = floor.getContext('2d');
+    ground.fillStyle = '#859762';
+    ground.fillRect(0, 0, 320, 176);
+    ground.fillStyle = '#d0ba8c';
+    ground.fillRect(16, 94, 288, 48);
+    ground.fillRect(128, 34, 64, 126);
+    ground.fillStyle = '#b49c75';
+    for (let y = 34; y < 160; y += 8) {
+      for (let x = 18 + (y % 3) * 2; x < 304; x += 13) {
+        if ((y >= 94 && y < 142) || (x >= 128 && x < 192)) ground.fillRect(x, y, 3, 1);
+      }
+    }
+    for (const [x, y] of [[28, 28], [61, 51], [252, 34], [285, 54], [69, 146], [255, 147]]) {
+      ground.fillStyle = '#5d473c';
+      ground.fillRect(x, y + 8, 5, 13);
+      ground.fillStyle = '#465f45';
+      ground.fillRect(x - 8, y - 6, 21, 17);
+      ground.fillStyle = '#6b8851';
+      ground.fillRect(x - 5, y - 9, 14, 13);
+    }
+    const directions = {left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1]};
+    const keys = {arrowleft:'left', a:'left', arrowright:'right', d:'right',
+      arrowup:'up', w:'up', arrowdown:'down', s:'down'};
+    const cycle = [0, 1, 2, 3];
+    let x = 160, y = 117, facing = 'down', lastTime = 0, walkTime = 0, tapUntil = 0;
+    let keyHeld = '', pointerHeld = '', tap = '';
+    const controls = map.querySelector('[role="group"]');
+    controls.addEventListener('pointerdown', event => {
+      const dir = event.target.closest('button')?.dataset.move;
+      if (!dir || !event.isPrimary || event.button !== 0) return;
+      pointerHeld = dir;
+      event.target.setPointerCapture(event.pointerId);
+    });
+    const release = () => { pointerHeld = ''; };
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) controls.addEventListener(type, release);
+    controls.addEventListener('click', event => {
+      const dir = event.target.closest('button')?.dataset.move;
+      if (!dir) return;
+      tap = dir;
+      tapUntil = performance.now() + 130;
+    });
+    map.addEventListener('keydown', event => {
+      const dir = keys[event.key.toLowerCase()];
+      if (!dir || event.altKey || event.ctrlKey || event.metaKey) return;
+      event.preventDefault();
+      keyHeld = dir;
+    });
+    map.addEventListener('keyup', event => {
+      if (keys[event.key.toLowerCase()] === keyHeld) keyHeld = '';
+    });
+    map.addEventListener('focusout', event => {
+      if (!map.contains(event.relatedTarget)) keyHeld = '';
+    });
+    return time => {
+      const dt = lastTime ? Math.min(40, time - lastTime) : 0;
+      lastTime = time;
+      const dir = pointerHeld || keyHeld || (time < tapUntil && tap);
+      if (dir) {
+        const [dx, dy] = directions[dir];
+        facing = dir;
+        x = Math.max(25, Math.min(295, x + dx * dt * 0.09));
+        y = Math.max(96, Math.min(168, y + dy * dt * 0.073));
+        walkTime += dt;
+      } else walkTime = 0;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(floor, 0, 0);
+      ctx.fillStyle = '#726647';
+      ctx.fillRect(Math.round(x) - 9, Math.round(y) - 2, 18, 3);
+      const frame = dir ? cycle[Math.floor(walkTime / 145) % cycle.length] : 0;
+      drawAvatar(ctx, currentAvatar(), x, y, 1, frame, facing, true, Boolean(dir));
+    };
+  }
+
   function mountAvatarEditor(el, onFinish, role) {
     const game = window.Game;
     const draft = {...game.get().avatar};
     if(roleLooks[role])draft.role=role;
     let active = slots[0].id, preview = draft, animation, busy=false, mounted=true, dirty=false;
     el.innerHTML = '<div class="card"><h2>換裝屋</h2><div class="avatar-editor-layout"><canvas width="320" height="180" role="img" aria-label="小人大預覽"></canvas><div class="avatar-choices"></div></div><div class="stack"><button class="btn-secondary" type="button" data-shuffle>隨機搭配</button><button class="btn-primary" type="button" data-finish>完成，進入街道</button></div></div>';
+    const fitting=document.createElement('section');fitting.dataset.fittingMap='';fitting.setAttribute('aria-label','試走小地圖');
+    fitting.innerHTML='<h3>試走小地圖</h3><canvas width="320" height="176" tabindex="0" aria-label="試走地圖，使用方向鍵或 WASD 移動" style="display:block;width:100%;image-rendering:pixelated"></canvas><div role="group" aria-label="移動方向">'+['left','up','down','right'].map((dir,i)=>'<button type="button" class="btn-secondary" data-move="'+dir+'" aria-label="'+['向左走','向上走','向下走','向右走'][i]+'">'+['←','↑','↓','→'][i]+'</button>').join('')+'</div>';
+    el.firstElementChild.append(fitting);
     const canvas = el.querySelector('canvas'), ctx = canvas.getContext('2d');
     const choices = el.querySelector('.avatar-choices');
     const portraitLabel=document.createElement('label');portraitLabel.textContent='角色造型預覽';
@@ -7254,18 +7397,20 @@
     }
 
     // 依時間交替步伐。
+    const drawFittingMap=makeFittingMap(el,()=>preview);
     function animate(time) {
       ctx.fillStyle='#4B3F72';ctx.fillRect(0,0,320,180);
       ctx.fillStyle='#E3CC97';ctx.fillRect(100,160,120,8);
       const zoom=1.5625,hop=Math.round(Math.sin((time%1000)/1000*Math.PI)*6*zoom);
       drawAvatar(ctx,preview,160,162-hop,zoom,0,'down',true);
+      drawFittingMap(time);
       animation = requestAnimationFrame(animate);
     }
 
     // 操作部件分類、部件或完成按鈕。
     async function choose(event) {
       const button = event.target.closest('button');
-      if (!button || busy) return;
+      if (!button || busy || button.dataset.move) return;
       if(button.dataset.color){
         dirty=true;portraitSelect.value='';draft[active==='hair'?'hairColor':'outfitColor']=button.dataset.color;
         preview=draft;showChoices();return;

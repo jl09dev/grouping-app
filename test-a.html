@@ -13,7 +13,7 @@
     }
     :root { --c-bg:#F5F5F5; --c-text:#111; --c-surface:#FFF; --gap:8px; }
     body {
-      max-width:390px; margin:auto; padding:var(--gap); box-sizing:border-box;
+      max-width:960px; margin:auto; padding:var(--gap); box-sizing:border-box;
       background:var(--c-bg); color:var(--c-text);
       font:700 16px/1.4 "Cubic 11","Noto Sans TC",sans-serif;
     }
@@ -36,6 +36,12 @@
     figure canvas { display:block; image-rendering:pixelated; width:100%; height:auto; background:#4B3F72; }
     figcaption { padding:4px; font-size:12px; }
     .walk-strip { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); }
+    #mount,#role-picker { max-width:390px; margin:auto; }
+    .side-gallery { overflow-x:auto; max-width:640px; }
+    .side-row { display:grid; grid-template-columns:76px repeat(6,minmax(72px,1fr)); min-width:600px; align-items:center; border-bottom:1px solid currentColor; }
+    .side-row canvas { display:block; width:100%; max-width:80px; height:auto; image-rendering:pixelated; background:#4B3F72; }
+    .side-row strong,.side-row span { padding:4px; font-size:12px; text-align:center; }
+    .side-controls { display:flex; flex-wrap:wrap; gap:8px; }
     #role-select { margin-bottom:var(--gap); font:inherit; }
   </style>
 </head>
@@ -53,6 +59,10 @@
     <div id="role-picker"></div>
     <div id="mount"></div>
     <section class="showcase" aria-labelledby="appearance-heading">
+      <h2 id="sidewalk-heading">9 種角色側面與走路</h2>
+      <p>形塑者沿用 A 原稿；其餘角色由分層資料產生。右側是左側的鏡射。</p>
+      <div class="side-controls"><label>側面髮色<select id="side-hair-color"><option value="">角色原稿</option></select></label><label>側面衣服顏色<select id="side-outfit-color"><option value="">角色原稿</option></select></label></div>
+      <div class="side-gallery" id="side-gallery"></div><p id="side-validation" role="status"></p>
       <h2>九種角色正面造型</h2>
       <div class="samples" id="role-gallery"></div>
       <h2 id="appearance-heading">形塑者造型預覽</h2>
@@ -209,9 +219,49 @@
       }
     }
 
+    // 六欄使用正式繪圖入口，靜態影格不受測試頁的動畫時鐘影響。
+    function showSideExamples(){
+      const gallery=document.querySelector('#side-gallery');gallery.replaceChildren();
+      const header=document.createElement('div');header.className='side-row';
+      for(const text of ['角色','左側','右側','走路 1','走路 2','走路 3','走路 4']){
+        const label=document.createElement('span');label.textContent=text;header.append(label);
+      }
+      gallery.append(header);
+      let mirrors=0,cycles=0,nonempty=0;
+      for(const role of ['SH','IMP','CF','PL','ME','SP','CO','TW','RI']){
+        const avatar={...window.memberAvatar('role-'+role),hairColor:document.querySelector('#side-hair-color').value,outfitColor:document.querySelector('#side-outfit-color').value};
+        const row=document.createElement('div');row.className='side-row';row.dataset.sideRole=role;
+        const name=document.createElement('strong');name.textContent=document.querySelector(`[data-role-portrait] option[value="${role}"]`).textContent;row.append(name);
+        for(let column=0;column<6;column++){
+          const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
+          canvas.setAttribute('role','img');canvas.setAttribute('aria-label',name.textContent+' '+['左側','右側','走路 1','走路 2','走路 3','走路 4'][column]);
+          window.drawAvatar(canvas.getContext('2d'),avatar,64,112,1,column<2?0:column-2,column===1?'right':'left',true,column>=2);
+          row.append(canvas);
+        }
+        const canvases=[...row.querySelectorAll('canvas')];
+        const rgba=canvases.map(canvas=>canvas.getContext('2d').getImageData(0,0,128,128).data);
+        let mirrored=true;
+        for(let y=0;y<128;y++)for(let x=0;x<128;x++)for(let channel=0;channel<4;channel++){
+          if(rgba[0][(y*128+x)*4+channel]!==rgba[1][(y*128+127-x)*4+channel])mirrored=false;
+        }
+        mirrors+=Number(mirrored);
+        cycles+=Number(new Set(canvases.slice(2).map(canvas=>canvas.toDataURL())).size===4);
+        nonempty+=rgba.filter(pixels=>pixels.some((value,index)=>index%4===3&&value>0)).length;
+        gallery.append(row);
+      }
+      document.querySelector('#side-validation').textContent='像素檢查：鏡射 '+mirrors+'/9 · 四格不同 '+cycles+'/9 · 畫面非空 '+nonempty+'/54';
+    }
+    // 展示用色票不寫入任何帳號或穿搭存檔。
+    for(const [id,colors] of [['side-hair-color',window.HAIR_COLORS],['side-outfit-color',window.OUTFIT_COLORS]]){
+      const select=document.getElementById(id);
+      for(const [value,color] of Object.entries(colors))select.add(new Option(color.name,value));
+      select.addEventListener('change',showSideExamples);
+    }
+
     updateCoins();
     show(editor);
     showExamples();
+    showSideExamples();
   </script>
 </body>
 </html>
