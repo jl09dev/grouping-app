@@ -16,6 +16,35 @@ for(const role of roles){
   const hair=api.generatedSide({...avatar,hairColor:'blue'}),cloth=api.generatedSide({...avatar,outfitColor:'mint'});
   assert(!same(s.left[0],hair.left[0]),role+' hair color unchanged');assert(!same(s.left[0],cloth.left[0]),role+' clothing color unchanged');checks+=2;
   assert.strictEqual(api.generatedSide(avatar),s,role+' cache');checks++;
+  const art=api.roleSideArt[role],hairMask=new Uint8Array(16384),hairTones=new Set();
+  for(const layer of art.layers.filter(l=>l.slot==='hair')){
+   const c=api.decodeLayer(layer.pixels);for(let i=0;i<16384;i++)if(c.data[i*4+3]){hairMask[i]=1;hairTones.add(Array.from(c.data.slice(i*4,i*4+3)).join(','));}
+  }
+  let hairTop=128;for(let i=0;i<16384;i++)if(hairMask[i])hairTop=Math.min(hairTop,Math.floor(i/128));
+  assert(29-hairTop>=Math.ceil(8*.8),role+' insufficient top hair volume');checks++;
+  assert(hairTones.size>=4,role+' fewer than four hair tones');checks++;
+  const scalp=new Set();for(const layer of art.layers.filter(l=>l.slot==='skin')){
+   const c=api.decodeLayer(layer.pixels);for(let y=0;y<=66;y++)for(let x=0;x<128;x++)if(c.data[(y*128+x)*4+3])scalp.add(y*128+x);
+  }
+  const xs=[...scalp].map(i=>i%128),ys=[...scalp].map(i=>Math.floor(i/128));
+  assert.equal(Math.max(...xs)-Math.min(...xs)+1,38,role+' scalp width');
+  assert.equal(Math.max(...ys)-Math.min(...ys)+1,38,role+' scalp height');checks+=2;
+  art.legs.forEach((encoded,f)=>{
+   const c=api.decodeLayer(encoded.pixels),ref=f===0?api.getShaperSide():api.getShaperWalk()[f-1];
+   for(let y=92;y<128;y++)for(let x=0;x<128;x++)assert.equal(Boolean(c.data[(y*128+x)*4+3]),Boolean(ref.data[(y*128+x)*4+3]),role+' SH leg geometry frame '+f);
+   checks++;
+  });
+  for(const c of s.left){
+   for(let i=129;i<16255;i++)if(c.data[i*4+3]&&[-128,-1,1,128].some(n=>!c.data[(i+n)*4+3]))assert((c.data[i*4]*3+c.data[i*4+1]*6+c.data[i*4+2])/10<85,role+' pale exterior contour at '+i);
+   checks++;
+  }
+  // 一像素暗色內縫在上臂與身體交界，袖口下方仍可見膚色。
+  const p=s.left[0].data,seam=(77*128+61)*4;
+  assert((p[seam]*3+p[seam+1]*6+p[seam+2])/10<85,role+' missing sleeve seam');checks++;
+  let hand=0;for(let y=88;y<=92;y++)for(let x=63;x<=69;x++){
+   const i=(y*128+x)*4,[r,g,b,a]=p.slice(i,i+4);if(a&&r>160&&g>100&&r-g>15&&g-b>7)hand++;
+  }
+  assert(hand>=3,role+' hand hidden below cuff');checks++;
   const custom={...avatar,preset:undefined,skin:'skin-1',hair:'hair-short',hairColor:'',outfit:'outfit-tee',outfitColor:''};
   for(const outfit of ['outfit-suit','outfit-lab','outfit-hoodie']){
    const outfitSide=api.generatedSide({...custom,outfit,outfitColor:'sky'});
@@ -28,6 +57,9 @@ for(const role of roles){
  }
  results.push(role+': OK');
 }
+const happy=api.generatedSide(api.rolePreset('CO')).left[0].data;
+let teeth=0;for(let y=59;y<=64;y++)for(let x=50;x<=57;x++){const i=(y*128+x)*4;if(happy[i]>220&&happy[i+1]>190&&happy[i+2]>170)teeth++;}
+assert(teeth>=4,'CO should have a visible open smile');checks++;
 // 比對修改前 main 的 A 原稿，確認形塑者側面／四格與正面原始素材未變。
 const before=loadAvatar(cp.execFileSync('git',['show','4f0aa31:game/avatar.js'],{cwd:root,encoding:'utf8',maxBuffer:5e6}));
 assert(same(api.getShaperSide(),before.getShaperSide()));checks++;

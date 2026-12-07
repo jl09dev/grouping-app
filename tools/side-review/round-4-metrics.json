@@ -1,0 +1,434 @@
+{
+  "round": 4,
+  "shReference": {
+    "headBox": {
+      "x": 35,
+      "y": 21,
+      "width": 49,
+      "height": 46,
+      "area": 1559
+    },
+    "scalpBox": {
+      "x": 45,
+      "y": 29,
+      "width": 38,
+      "height": 38,
+      "area": 1221
+    },
+    "hairBox": {
+      "x": 35,
+      "y": 21,
+      "width": 49,
+      "height": 45,
+      "area": 1115
+    },
+    "hairAreaRatio": 0.7152,
+    "topThickness": 8,
+    "rearThicknessMedian": 2,
+    "rearThicknessMax": 7,
+    "rearRows": [
+      {
+        "y": 29,
+        "pixels": 7
+      },
+      {
+        "y": 30,
+        "pixels": 7
+      },
+      {
+        "y": 31,
+        "pixels": 3
+      },
+      {
+        "y": 32,
+        "pixels": 3
+      },
+      {
+        "y": 33,
+        "pixels": 3
+      },
+      {
+        "y": 34,
+        "pixels": 2
+      },
+      {
+        "y": 35,
+        "pixels": 3
+      },
+      {
+        "y": 36,
+        "pixels": 2
+      },
+      {
+        "y": 37,
+        "pixels": 3
+      },
+      {
+        "y": 38,
+        "pixels": 2
+      },
+      {
+        "y": 39,
+        "pixels": 2
+      },
+      {
+        "y": 40,
+        "pixels": 1
+      },
+      {
+        "y": 41,
+        "pixels": 0
+      },
+      {
+        "y": 42,
+        "pixels": 1
+      },
+      {
+        "y": 43,
+        "pixels": 1
+      },
+      {
+        "y": 44,
+        "pixels": 1
+      },
+      {
+        "y": 45,
+        "pixels": 1
+      },
+      {
+        "y": 46,
+        "pixels": 1
+      },
+      {
+        "y": 47,
+        "pixels": 0
+      },
+      {
+        "y": 48,
+        "pixels": 0
+      },
+      {
+        "y": 49,
+        "pixels": 0
+      },
+      {
+        "y": 50,
+        "pixels": 0
+      }
+    ]
+  },
+  "rows": [
+    {
+      "role": "IMP",
+      "headBounds": {
+        "x": 38,
+        "y": 21,
+        "width": 48,
+        "height": 46,
+        "area": 1642
+      },
+      "skinBounds": {
+        "x": 45,
+        "y": 29,
+        "width": 38,
+        "height": 38,
+        "area": 1221
+      },
+      "faceBaseAspect": 1,
+      "hairBounds": {
+        "x": 38,
+        "y": 21,
+        "width": 48,
+        "height": 34,
+        "area": 731
+      },
+      "hairAreaRatio": 0.4452,
+      "topThickness": 8,
+      "rearThicknessMedian": 5,
+      "rearThicknessMax": 13,
+      "hairRGBShades": 4,
+      "outline": {
+        "pixels": 252,
+        "darkPixels": 244,
+        "allDark": false,
+        "contourComponents8": 1,
+        "nominalThickness": 1
+      },
+      "legsExactlySHAlpha": true,
+      "referenceHeadWidth": 49
+    },
+    {
+      "role": "CF",
+      "headBounds": {
+        "x": 38,
+        "y": 21,
+        "width": 50,
+        "height": 46,
+        "area": 1722
+      },
+      "skinBounds": {
+        "x": 45,
+        "y": 29,
+        "width": 38,
+        "height": 38,
+        "area": 1221
+      },
+      "faceBaseAspect": 1,
+      "hairBounds": {
+        "x": 38,
+        "y": 21,
+        "width": 50,
+        "height": 46,
+        "area": 962
+      },
+      "hairAreaRatio": 0.5587,
+      "topThickness": 8,
+      "rearThicknessMedian": 5,
+      "rearThicknessMax": 12,
+      "hairRGBShades": 4,
+      "outline": {
+        "pixels": 252,
+        "darkPixels": 252,
+        "allDark": true,
+        "contourComponents8": 1,
+        "nominalThickness": 1
+      },
+      "legsExactlySHAlpha": true,
+      "referenceHeadWidth": 49
+    },
+    {
+      "role": "PL",
+      "headBounds": {
+        "x": 43,
+        "y": 23,
+        "width": 45,
+        "height": 44,
+        "area": 1606
+      },
+      "skinBounds": {
+        "x": 45,
+        "y": 29,
+        "width": 38,
+        "height": 38,
+        "area": 1221
+      },
+      "faceBaseAspect": 1,
+      "hairBounds": {
+        "x": 43,
+        "y": 23,
+        "width": 45,
+        "height": 44,
+        "area": 827
+      },
+      "hairAreaRatio": 0.5149,
+      "topThickness": 6,
+      "rearThicknessMedian": 2,
+      "rearThicknessMax": 8,
+      "hairRGBShades": 4,
+      "outline": {
+        "pixels": 251,
+        "darkPixels": 206,
+        "allDark": false,
+        "contourComponents8": 2,
+        "nominalThickness": 1
+      },
+      "legsExactlySHAlpha": true,
+      "referenceHeadWidth": 49
+    },
+    {
+      "role": "ME",
+      "headBounds": {
+        "x": 42,
+        "y": 13,
+        "width": 44,
+        "height": 54,
+        "area": 1846
+      },
+      "skinBounds": {
+        "x": 45,
+        "y": 29,
+        "width": 38,
+        "height": 38,
+        "area": 1221
+      },
+      "faceBaseAspect": 1,
+      "hairBounds": {
+        "x": 42,
+        "y": 22,
+        "width": 44,
+        "height": 41,
+        "area": 783
+      },
+      "hairAreaRatio": 0.4242,
+      "topThickness": 7,
+      "rearThicknessMedian": 3,
+      "rearThicknessMax": 11,
+      "hairRGBShades": 4,
+      "outline": {
+        "pixels": 261,
+        "darkPixels": 219,
+        "allDark": false,
+        "contourComponents8": 1,
+        "nominalThickness": 1
+      },
+      "legsExactlySHAlpha": true,
+      "referenceHeadWidth": 49
+    },
+    {
+      "role": "SP",
+      "headBounds": {
+        "x": 40,
+        "y": 21,
+        "width": 52,
+        "height": 46,
+        "area": 1683
+      },
+      "skinBounds": {
+        "x": 45,
+        "y": 29,
+        "width": 38,
+        "height": 38,
+        "area": 1221
+      },
+      "faceBaseAspect": 1,
+      "hairBounds": {
+        "x": 40,
+        "y": 21,
+        "width": 52,
+        "height": 46,
+        "area": 967
+      },
+      "hairAreaRatio": 0.5746,
+      "topThickness": 8,
+      "rearThicknessMedian": 3,
+      "rearThicknessMax": 10,
+      "hairRGBShades": 4,
+      "outline": {
+        "pixels": 266,
+        "darkPixels": 189,
+        "allDark": false,
+        "contourComponents8": 1,
+        "nominalThickness": 1
+      },
+      "legsExactlySHAlpha": true,
+      "referenceHeadWidth": 49
+    },
+    {
+      "role": "CO",
+      "headBounds": {
+        "x": 39,
+        "y": 19,
+        "width": 46,
+        "height": 48,
+        "area": 1507
+      },
+      "skinBounds": {
+        "x": 45,
+        "y": 29,
+        "width": 38,
+        "height": 38,
+        "area": 1221
+      },
+      "faceBaseAspect": 1,
+      "hairBounds": {
+        "x": 39,
+        "y": 19,
+        "width": 46,
+        "height": 43,
+        "area": 736
+      },
+      "hairAreaRatio": 0.4884,
+      "topThickness": 10,
+      "rearThicknessMedian": 3,
+      "rearThicknessMax": 6,
+      "hairRGBShades": 4,
+      "outline": {
+        "pixels": 247,
+        "darkPixels": 173,
+        "allDark": false,
+        "contourComponents8": 1,
+        "nominalThickness": 1
+      },
+      "legsExactlySHAlpha": true,
+      "referenceHeadWidth": 49
+    },
+    {
+      "role": "TW",
+      "headBounds": {
+        "x": 38,
+        "y": 21,
+        "width": 46,
+        "height": 46,
+        "area": 1670
+      },
+      "skinBounds": {
+        "x": 45,
+        "y": 29,
+        "width": 38,
+        "height": 38,
+        "area": 1221
+      },
+      "faceBaseAspect": 1,
+      "hairBounds": {
+        "x": 38,
+        "y": 21,
+        "width": 46,
+        "height": 46,
+        "area": 884
+      },
+      "hairAreaRatio": 0.5293,
+      "topThickness": 8,
+      "rearThicknessMedian": 3,
+      "rearThicknessMax": 11,
+      "hairRGBShades": 4,
+      "outline": {
+        "pixels": 241,
+        "darkPixels": 215,
+        "allDark": false,
+        "contourComponents8": 1,
+        "nominalThickness": 1
+      },
+      "legsExactlySHAlpha": true,
+      "referenceHeadWidth": 49
+    },
+    {
+      "role": "RI",
+      "headBounds": {
+        "x": 40,
+        "y": 17,
+        "width": 47,
+        "height": 50,
+        "area": 1764
+      },
+      "skinBounds": {
+        "x": 45,
+        "y": 29,
+        "width": 38,
+        "height": 38,
+        "area": 1221
+      },
+      "faceBaseAspect": 1,
+      "hairBounds": {
+        "x": 40,
+        "y": 17,
+        "width": 47,
+        "height": 44,
+        "area": 957
+      },
+      "hairAreaRatio": 0.5425,
+      "topThickness": 12,
+      "rearThicknessMedian": 6,
+      "rearThicknessMax": 12,
+      "hairRGBShades": 4,
+      "outline": {
+        "pixels": 250,
+        "darkPixels": 160,
+        "allDark": false,
+        "contourComponents8": 1,
+        "nominalThickness": 1
+      },
+      "legsExactlySHAlpha": true,
+      "referenceHeadWidth": 49
+    }
+  ]
+}

@@ -23,7 +23,7 @@ const document={createElement:tag=>tag==='canvas'?new Canvas():{style:{},append(
 const window={};window.Game={avatarFor:()=>null};
 const sandbox={window,document,atob:s=>Buffer.from(s,'base64').toString('binary'),performance:{now:()=>0},console};vm.createContext(sandbox);
 for(const file of ['data/items.js','data/students.js'])vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),sandbox);
-function loadAvatar(code){code=code.replace('window.drawAvatar = drawAvatar;',`window.review={rolePortraits,wardrobeArt,decodeLayer,getShaperSide,getShaperWalk,generatedSide,roleWardrobe,rolePreset,wardrobeComposite};window.drawAvatar = drawAvatar;`);vm.runInContext(code,sandbox);return window.review;}
+function loadAvatar(code){code=code.replace('window.drawAvatar = drawAvatar;',`window.review={rolePortraits,wardrobeArt,roleSideArt:typeof roleSideArt==='undefined'?null:roleSideArt,decodeLayer,getShaperSide,getShaperWalk,shaperSidePixels,shaperWalkPixels,generatedSide,roleWardrobe,rolePreset,wardrobeComposite};window.drawAvatar = drawAvatar;`);vm.runInContext(code,sandbox);return window.review;}
 const api=loadAvatar(fs.readFileSync(path.join(root,'game/avatar.js'),'utf8'));
 function crc(buf){let n=0xffffffff;for(const b of buf){n^=b;for(let i=0;i<8;i++)n=n&1?0xedb88320^(n>>>1):n>>>1;}return (n^0xffffffff)>>>0;}
 function chunk(type,data){const name=Buffer.from(type),b=Buffer.alloc(12+data.length);b.writeUInt32BE(data.length);name.copy(b,4);data.copy(b,8);b.writeUInt32BE(crc(Buffer.concat([name,data])),8+data.length);return b;}
@@ -31,6 +31,17 @@ function png(canvas,file,scale=1){const w=canvas.width*scale,h=canvas.height*sca
 const roles=['SH','IMP','CF','PL','ME','SP','CO','TW','RI'];
 const font={F:['111','100','110','100','100'],R:['110','101','110','101','101'],O:['010','101','101','101','010'],N:['101','111','111','111','101'],T:['111','010','010','010','010'],S:['111','100','111','001','111'],I:['111','010','010','010','111'],D:['110','101','101','101','110'],E:['111','100','110','100','111'],W:['101','101','111','111','101'],A:['010','101','111','101','101'],L:['100','100','100','100','111'],K:['101','110','100','110','101'],H:['101','101','111','101','101'],M:['101','111','111','101','101'],P:['110','101','110','100','100'],C:['111','100','100','100','111'],'1':['010','110','010','010','111'],'2':['110','001','010','100','111'],'3':['110','001','010','001','110'],'4':['101','101','111','001','001']};
 function label(canvas,text,x,y){for(const ch of text){const rows=font[ch]||[];rows.forEach((line,j)=>[...line].forEach((v,i)=>{if(v==='1')canvas.ctx.pixel(x+i,y+j,[47,44,56,255]);}));x+=4;}}
-function sheet(file){const out=new Canvas(128*6,128*9+14);out.ctx.fillStyle='#d9d5e3';out.ctx.fillRect(0,0,out.width,out.height);['FRONT','SIDE','WALK 1','WALK 2','WALK 3','WALK 4'].forEach((t,i)=>label(out,t,i*128+45,4));for(const [row,role]of roles.entries()){const front=api.decodeLayer(api.rolePortraits[role].pixels),side=api.generatedSide(api.rolePreset(role));[front,side.left[0],...side.left.slice(1)].forEach((im,col)=>out.ctx.drawImage(im,col*128,row*128+14));label(out,role,5,row*128+60);}png(out,file,4);}
+// 第四輪起每列都放 SH 基準，避免只憑印象比較不同角色。
+function sheet(file){
+ const compare=/round-[4-9]\.png$/.test(file),list=compare?roles.slice(1):roles,columns=compare?7:6;
+ const out=new Canvas(128*columns,128*list.length+14);out.ctx.fillStyle='#d9d5e3';out.ctx.fillRect(0,0,out.width,out.height);
+ (compare?['SH','FRONT','SIDE','WALK 1','WALK 2','WALK 3','WALK 4']:['FRONT','SIDE','WALK 1','WALK 2','WALK 3','WALK 4']).forEach((t,i)=>label(out,t,i*128+45,4));
+ for(const [row,role]of list.entries()){
+  const front=api.decodeLayer(api.rolePortraits[role].pixels),side=api.generatedSide(api.rolePreset(role));
+  const samples=[front,side.left[0],...side.left.slice(1)];if(compare)samples.unshift(api.getShaperSide());
+  samples.forEach((im,col)=>out.ctx.drawImage(im,col*128,row*128+14));label(out,role,5,row*128+60);
+ }
+ png(out,file,4);
+}
 if(require.main===module){if(process.argv[2]==='reference'){for(const role of roles)png(api.decodeLayer(api.rolePortraits[role].pixels),path.join(__dirname,'reference',role+'-front.png'),4);png(api.getShaperSide(),path.join(__dirname,'reference','SH-left.png'),4);const contact=new Canvas(128*5,128*2);[...roles.map(r=>api.decodeLayer(api.rolePortraits[r].pixels)),api.getShaperSide()].forEach((im,i)=>contact.ctx.drawImage(im,(i%5)*128,Math.floor(i/5)*128));png(contact,path.join(__dirname,'reference','contact.png'),4);}else sheet(path.join(__dirname,process.argv[2]||'preview.png'));}
-module.exports={api,window,Canvas,png,roles,sheet,root,loadAvatar};
+module.exports={api,window,Canvas,png,roles,sheet,root,loadAvatar,label};

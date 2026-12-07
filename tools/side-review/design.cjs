@@ -1,5 +1,5 @@
 // 八個角色各自的側面稿；座標是 128×128 整數像素，不使用共用髮型模板。
-// 執行 node tools/side-review/design.cjs <1|2|3>，更新 avatar.js 的可替換 RLE 圖層。
+// 執行 node tools/side-review/design.cjs <1|2|3|4|5|6>，更新 avatar.js 的可替換 RLE 圖層。
 const {api,Canvas,png,root}=require('./render.cjs'),fs=require('node:fs'),path=require('node:path');
 const round=Number(process.argv[2]||1);
 const designs={
@@ -22,8 +22,57 @@ if(round>=3){
  designs.RI.hair=[[47,31],[47,27],[50,25],[54,25],[54,22],[59,20],[62,17],[66,17],[69,21],[74,21],[79,24],[82,28],[82,32],[86,35],[87,39],[85,42],[85,45],[87,48],[86,51],[82,54],[82,58],[79,61],[75,60],[74,57],[77,53],[76,48],[75,43],[75,39],[70,35],[66,33],[63,37],[59,39],[57,43],[53,45],[50,48],[46,46],[47,42],[45,39],[46,35],[44,34]];
  designs.RI.shine=[[49,30],[53,27],[57,26],[60,23],[63,21],[66,22],[63,26],[60,28],[56,30],[53,34],[49,36]];
 }
+// 第四輪以 SH 的 49×46 頭框及 8px 頂髮量校正；每個角色仍保留自己的輪廓資料。
+if(round>=4){
+ const volumes={IMP:[1.22,-2,3],CF:[1.12,-2,1],PL:[1.22,-3,5],ME:[1.28,-2,3],SP:[1.12,-2,1],CO:[1.06,-3,0],TW:[1.24,-2,1],RI:[1.10,-2,0]};
+ for(const [role,d]of Object.entries(designs)){
+  const [scale,shift,rise]=volumes[role];
+  const transform=([x,y])=>[Math.round(64+(x-64)*scale+shift),Math.round(y-rise*Math.max(0,(48-y)/27))];
+  for(const key of ['hair','shade','shine'])d[key]=d[key].map(transform);
+ }
+}
+// 第五輪：各自的瀏海與鬢髮資料補足前額覆蓋，不共用一張髮型。
+if(round>=5){
+ const fringes={
+ IMP:[[41,34],[50,29],[63,28],[72,34],[74,43],[70,47],[66,43],[64,39],[59,40],[54,45],[50,46],[52,41],[47,43],[42,43],[45,39],[40,39]],
+ CF:[[40,35],[50,27],[62,26],[73,31],[78,40],[76,46],[72,44],[68,39],[65,36],[61,40],[57,45],[52,47],[51,42],[47,46],[42,45],[46,40],[40,41]],
+ PL:[[41,35],[49,29],[62,28],[72,32],[77,40],[75,48],[70,45],[67,39],[62,38],[58,42],[54,45],[49,45],[48,41],[44,43],[41,41]],
+ ME:[[47,37],[60,34],[72,36],[77,43],[74,51],[70,48],[68,43],[63,46],[59,43],[56,39],[52,43],[48,43]],
+ SP:[[42,36],[50,29],[62,26],[71,31],[76,39],[74,47],[71,50],[68,44],[66,38],[61,40],[57,44],[53,47],[48,48],[47,44],[43,47]],
+ CO:[[40,35],[50,28],[62,26],[72,32],[77,41],[73,47],[69,43],[65,38],[62,45],[58,47],[55,41],[52,39],[48,44],[43,46],[43,41],[39,42]],
+ TW:[[41,36],[50,28],[62,25],[73,30],[78,39],[75,47],[71,47],[67,39],[63,44],[60,42],[58,37],[55,44],[51,47],[46,47],[46,42],[42,44]],
+ RI:[[40,36],[44,30],[52,28],[58,25],[66,27],[70,32],[72,37],[69,42],[65,45],[61,44],[60,40],[57,43],[53,48],[49,48],[47,45],[43,46],[43,42],[40,41]]};
+ const temples={IMP:[[74,40],[80,43],[79,52],[73,56],[70,54],[71,49]],CF:[[77,43],[82,47],[80,56],[73,62],[70,59],[73,53]],PL:[[77,42],[82,47],[81,59],[74,65],[71,61],[75,53]],ME:[[73,42],[82,45],[81,58],[76,62],[71,57],[70,50]],SP:[[74,42],[80,45],[77,54],[72,58],[69,54],[71,49]],CO:[[74,42],[81,46],[79,54],[73,59],[70,54],[71,48]],TW:[[75,42],[82,46],[79,54],[73,59],[70,54],[71,49]],RI:[[75,40],[83,44],[80,51],[75,57],[70,58],[69,54],[74,49]]};
+ for(const [role,d]of Object.entries(designs)){d.fringe=fringes[role];d.temple=temples[role];}
+}
+// 第六輪：依第五輪量測修正頂髮不足，鬢髮下緣以曲線圍住臉頰後側。
+if(round>=6){
+ designs.IMP.fringe=[[41,34],[50,29],[63,28],[72,34],[74,43],[70,47],[66,43],[64,39],[60,40],[58,44],[54,48],[50,49],[47,47],[48,42],[44,43],[40,39]];
+ for(const key of ['hair','shade','shine'])designs.PL[key]=designs.PL[key].map(([x,y])=>[x,y<=32?y-1:y]);
+ const inner={
+ IMP:[[67,42],[75,44],[76,51],[72,56],[68,57],[65,54],[65,49]],
+ CF:[[67,41],[76,43],[78,52],[73,58],[69,60],[65,56],[65,48]],
+ PL:[[68,40],[78,44],[80,55],[74,62],[69,63],[65,58],[65,49]],
+ ME:[[68,39],[78,42],[80,54],[75,60],[69,60],[65,55],[65,47]],
+ SP:[[68,40],[77,44],[77,51],[73,56],[68,57],[65,54],[65,48]],
+ CO:[[68,40],[77,43],[78,51],[74,57],[69,58],[65,54],[65,48]],
+ TW:[[68,40],[78,44],[78,51],[73,57],[69,58],[65,54],[65,48]],
+ RI:[[67,39],[77,43],[79,49],[75,55],[70,58],[65,55],[65,48]]};
+ for(const [role,d]of Object.entries(designs))d.inner=inner[role];
+}
 // 固定輪廓內的三明度填色；外框取該部位原稿同色系深色，只有一像素。
 function polygonMask(points){const mask=new Uint8Array(16384);for(let y=0;y<128;y++)for(let x=0;x<128;x++){let yes=false;for(let i=0,j=points.length-1;i<points.length;j=i++){const [a,b]=points[i],[c,d]=points[j];if((b>y+.5)!==(d>y+.5)&&x+.5<(c-a)*(y+.5-b)/(d-b)+a)yes=!yes;}if(yes)mask[y*128+x]=1;}return mask;}
+// 瀏海與鬢髮屬於同一髮型的連續遮罩，交界不會多出深色接縫。
+function hairMaskFor(d){
+ const m=polygonMask(d.hair);if(round>=5)for(const points of [d.fringe,d.temple,...(d.inner?[d.inner]:[])]){const n=polygonMask(points);for(let i=0;i<16384;i++)m[i]|=n[i];}
+ if(round>=6){
+  // 聯集後若留下封閉的單像素小孔，會像頭髮破洞；只填封閉透明區，臉部開口仍相通。
+  const seen=new Uint8Array(16384),queue=[0];seen[0]=1;
+  for(let j=0;j<queue.length;j++)for(const n of [-128,-1,1,128]){const i=queue[j]+n;if(i>=0&&i<16384&&Math.abs(i%128-queue[j]%128)<=1&&!m[i]&&!seen[i]){seen[i]=1;queue.push(i);}}
+  for(let i=0;i<16384;i++)if(!m[i]&&!seen[i])m[i]=1;
+ }
+ return m;
+}
 function decode(s){return api.decodeLayer(s);}
 function colors(c){const m=new Map();for(let i=0;i<c.data.length;i+=4)if(c.data[i+3]){const key=Array.from(c.data.slice(i,i+3)).join(',');m.set(key,(m.get(key)||0)+1);}return [...m].map(([k,n])=>({rgb:k.split(',').map(Number),n}));}
 function nearest(list,target){return list.reduce((a,b)=>distance(a.rgb,target)<distance(b.rgb,target)?a:b).rgb;}
@@ -37,16 +86,29 @@ for(const [role,d]of Object.entries(designs)){
  const hair=palette('hair',role==='IMP'?[[192,178,183],[146,131,135],[98,80,85],[61,45,49]]:role==='CF'?[[184,117,193],[137,68,147],[91,38,104],[62,24,66]]:role==='PL'?[[149,179,99],[76,109,54],[42,72,31],[27,45,24]]:role==='ME'?[[79,86,139],[55,61,107],[41,45,82],[29,30,44]]:role==='SP'?[[202,153,115],[165,117,88],[139,94,71],[91,58,47]]:role==='CO'?[[255,160,56],[244,117,32],[208,75,30],[146,49,29]]:role==='TW'?[[255,192,211],[237,118,157],[198,74,118],[135,49,84]]:[[255,249,218],[255,240,195],[226,174,98],[159,102,53]]);
  if(round>=3&&role==='RI')hair[3]=nearest(allowed,[100,65,35]);
  const skin=palette('skin',[[255,220,197],[252,204,180],[222,165,136],[159,104,86]]);
+ if(round>=4){
+  // 四個可見髮色層次加外框；最深色取各自正面同色系，不能沿用粉色／金色的淺外框。
+  const deep={IMP:[27,4,4],CF:[28,10,26],PL:[23,31,21],ME:[23,24,39],SP:[48,33,33],CO:[56,29,34],TW:[69,35,51],RI:[66,42,34]};
+  hair.push(nearest(allowed,deep[role]));
+  hair[3]=nearest(sourceColors('hair'),hair[2].map(c=>c*.72));
+  skin.push(nearest(allowed,[38,24,27]));
+  if(round>=6&&role==='RI'){
+   const tones=[[255,240,195],[244,210,149],[226,174,98],[180,120,60],[66,42,34]];
+   tones.forEach((t,i)=>hair[i]=nearest(allowed,t));
+  }
+ }
+
  let layer,paintKind='fixed';
  function begin(slot){layer={slot,canvas:new Canvas(),clothMask:new Canvas(),skinMask:new Canvas()};layers.push(layer);}
  function dot(x,y,c){layer.canvas.ctx.pixel(x,y,[...nearest(allowed,c),255]);if(layer.slot==='legs'){const i=(y*128+x)*4;layer.clothMask.data.fill(0,i,i+4);layer.skinMask.data.fill(0,i,i+4);if(paintKind==='cloth')layer.clothMask.ctx.pixel(x,y,[255,255,255,255]);if(paintKind==='skin')layer.skinMask.ctx.pixel(x,y,[255,255,255,255]);}}
  function rect(x,y,w,h,c){for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++)dot(i,j,c);}
- function shape(points,pal,shadow,shine){const mask=polygonMask(points),dark=shadow?polygonMask(shadow):null,hi=shine?polygonMask(shine):null;for(let y=1;y<127;y++)for(let x=1;x<127;x++){const i=y*128+x;if(!mask[i])continue;const edge=!mask[i-1]||!mask[i+1]||!mask[i-128]||!mask[i+128];dot(x,y,edge?pal[3]:hi?.[i]?pal[0]:dark?.[i]?pal[2]:pal[1]);}}
+ function shape(points,pal,shadow,shine){const mask=points===d.hair?hairMaskFor(d):polygonMask(points);const dark=shadow?polygonMask(shadow):null,hi=shine?polygonMask(shine):null;for(let y=1;y<127;y++)for(let x=1;x<127;x++){const i=y*128+x;if(!mask[i])continue;const edge=!mask[i-1]||!mask[i+1]||!mask[i-128]||!mask[i+128];dot(x,y,edge?pal[pal.length-1]:hi?.[i]?pal[0]:dark?.[i]?pal[2]:pal[1]);}}
  function line(points,c){for(let i=1;i<points.length;i++){let[x,y]=points[i-1];const [a,b]=points[i],n=Math.max(Math.abs(a-x),Math.abs(b-y));for(let k=0;k<=n;k++)dot(Math.round(x+(a-x)*k/n),Math.round(y+(b-y)*k/n),c);}}
  const clothId=part('outer')?'outer':part('dress')?'dress':'top';
  const cloth=palette(clothId,role==='IMP'?[[123,108,118],[88,75,80],[73,64,69],[50,36,43]]:role==='CF'?[[242,216,244],[219,187,222],[175,140,187],[104,65,109]]:role==='PL'?[[253,241,214],[201,209,161],[148,162,109],[91,106,58]]:role==='ME'?[[198,206,240],[173,181,219],[120,133,182],[76,84,126]]:role==='SP'?[[255,249,251],[238,233,239],[212,203,215],[124,112,125]]:role==='CO'?[[255,250,254],[244,237,244],[201,189,206],[140,113,144]]:role==='TW'?[[247,189,209],[233,154,186],[214,128,162],[173,83,126]]:[[255,245,215],[247,237,206],[216,199,159],[138,116,77]]);
  const pants=palette(part('bottom')?'bottom':'dress',role==='CO'?[[255,136,41],[236,104,29],[195,70,32],[128,54,31]]:role==='TW'?[[226,89,135],[195,51,102],[169,39,88],[114,35,67]]:role==='RI'?[[243,188,73],[230,172,55],[200,140,38],[145,97,32]]:role==='SP'?[[207,181,143],[189,161,124],[152,120,83],[110,83,60]]:role==='CF'?[[122,114,170],[101,94,152],[68,59,107],[41,32,51]]:role==='ME'?[[70,76,124],[55,61,107],[41,45,82],[23,24,39]]:[[102,89,97],[75,63,68],[52,42,46],[41,25,27]]);
  const shoes=palette('shoes',role==='RI'?[[255,245,219],[224,164,58],[179,120,39],[139,90,39]]:role==='TW'?[[217,114,133],[159,62,85],[121,46,67],[84,41,55]]:role==='PL'?[[172,115,88],[130,81,60],[88,54,40],[62,42,34]]:role==='SP'?[[163,120,100],[120,83,70],[100,66,53],[80,54,43]]:role==='CO'?[[249,238,231],[186,173,187],[106,69,59],[79,51,46]]:role==='CF'?[[128,94,133],[98,70,105],[73,52,80],[51,38,62]]:[[119,125,169],[55,61,107],[41,45,82],[35,39,69]]);
+ if(round>=5){cloth.push(nearest(sourceColors(clothId),[35,27,32]));pants.push(nearest(sourceColors(part('bottom')?'bottom':'dress'),[30,23,28]));shoes.push(nearest(sourceColors('shoes'),[35,25,29]));}
  begin('hair');
  if(role==='PL')shape([[74,41],[82,43],[84,62],[83,77],[87,87],[85,95],[79,94],[75,90],[73,94],[71,87],[75,76]],hair,[[80,49],[82,62],[80,79],[84,90],[81,93],[77,83]],[[76,49],[78,50],[79,77],[76,85],[75,77]]);
  if(role==='SP')shape([[78,57],[83,55],[89,58],[92,64],[91,69],[86,72],[80,70],[77,65]],hair,[[87,59],[90,63],[89,68],[84,70],[84,65]],[[81,59],[85,58],[87,60],[81,63]]);
@@ -54,6 +116,29 @@ for(const [role,d]of Object.entries(designs)){
  const legLayers=[];
  for(let f=0;f<5;f++){
   begin('legs');
+  if(round>=4){
+   const source=f===0?api.getShaperSide():api.getShaperWalk()[f-1];
+   const bodyMask=new Uint8Array(16384),shoeMask=new Uint8Array(16384);
+   for(let y=92;y<128;y++)for(let x=0;x<128;x++){const i=y*128+x,[r,g,b,a]=source.data.slice(i*4,i*4+4);if(!a)continue;bodyMask[i]=1;if(y>=107||y>=99&&((r>50&&r>g*1.4&&r>b*1.25)||(r+g+b>360)))shoeMask[i]=1;}
+   const expanded=shoeMask.slice();for(let i=0;i<16384;i++)if(bodyMask[i]&&[-128,-1,1,128].some(n=>shoeMask[i+n]))expanded[i]=1;
+   const bare=['PL','ME','TW','RI'].includes(role);
+   for(let y=92;y<128;y++)for(let x=0;x<128;x++){const i=y*128+x;if(!bodyMask[i])continue;const rgb=Array.from(source.data.slice(i*4,i*4+3)),shoe=expanded[i],p=shoe?shoes:bare?skin:pants;
+    const tone=(rgb[0]*3+rgb[1]*6+rgb[2])/10;
+    const edge=[-128,-1,1,128].some(n=>!bodyMask[i+n]);
+    let index=shoe?(tone>170?0:tone>65?1:2):(tone>65?0:tone>33?1:2);
+    if(edge)index=p.length-1;paintKind=shoe?'fixed':bare?'skin':'cloth';dot(x,y,p[index]);
+   }
+   if(round>=5){
+    // 合併單獨的亮度雜點，輪廓及膝／踝幾何完全不變。
+    const before=layer.canvas.data.slice();
+    for(let y=93;y<111;y++)for(let x=45;x<80;x++){const i=y*128+x;if(!bodyMask[i]||[-128,-1,1,128].some(n=>!bodyMask[i+n]))continue;
+     const counts=new Map();for(const n of [-129,-128,-127,-1,0,1,127,128,129])if(bodyMask[i+n]&&expanded[i+n]===expanded[i]){const c=Array.from(before.slice((i+n)*4,(i+n)*4+3)).join(',');counts.set(c,(counts.get(c)||0)+1);}
+     const own=Array.from(before.slice(i*4,i*4+3)).join(','),ranked=[...counts].sort((a,b)=>b[1]-a[1]);
+     if(counts.get(own)<2&&ranked[0]?.[1]>=4)layer.canvas.data.set(ranked[0][0].split(',').map(Number),i*4);
+    }
+   }
+   legLayers.push(layers.pop());continue;
+  }
   const poses=[[[61,93,8,16],[67,93,8,17]],[[66,93,8,15],[58,94,8,14]],[[64,93,8,16],[65,96,8,11]],[[59,93,8,16],[68,94,8,14]],[[65,94,8,13],[63,93,8,16]]][f];
   for(const [idx,[x,y,w,h]]of poses.entries()){
    const bare=['PL','ME','TW'].includes(role)||role==='RI',p=bare?skin:pants;
@@ -72,7 +157,7 @@ for(const [role,d]of Object.entries(designs)){
  if(d.cloth==='vest'){
   const shirt=palette('top',[[255,246,243],[238,229,230],[181,167,170],[112,94,98]]);
   shape([[58,68],[64,69],[63,81],[57,79],[54,72]],shirt,null,[[57,69],[60,70],[60,76],[57,74]]);
-  shape([[70,72],[74,74],[78,83],[76,87],[69,85],[68,78]],shirt,[[74,77],[77,83],[75,85],[73,81]]);
+  if(round<4)shape([[70,72],[74,74],[78,83],[76,87],[69,85],[68,78]],shirt,[[74,77],[77,83],[75,85],[73,81]]);
   line([[61,70],[60,76],[64,79],[61,82],[63,91]],cloth[3]);rect(62,83,1,1,shirt[1]);rect(62,88,1,1,shirt[1]);line([[65,85],[69,84]],cloth[3]);
  }
  if(d.cloth==='blouse'){line([[58,68],[62,73],[65,69]],cloth[3]);line([[62,75],[62,86]],cloth[2]);for(const y of [77,81,85])rect(63,y,1,1,cloth[3]);}
@@ -104,9 +189,11 @@ for(const [role,d]of Object.entries(designs)){
   shape([[57,94],[72,94],[73,101],[56,101]],pants,null,[[58,95],[61,95],[61,99],[58,99]]);
  }
  // 手臂保持側身垂下，不再把所有角色套上形塑者帽 T 的袖子。
- begin('skin');shape([[70,83],[76,83],[77,89],[75,92],[71,91],[69,88]],skin,[[74,85],[76,85],[76,89],[74,90]],[[71,85],[73,85],[73,88],[71,88]]);
+ begin('skin');shape(round>=4?[[63,85],[69,85],[71,88],[70,91],[67,93],[63,91],[62,88]]:[[70,83],[76,83],[77,89],[75,92],[71,91],[69,88]],skin,round>=4?[[68,86],[70,88],[69,91],[67,91]]:[[74,85],[76,85],[76,89],[74,90]],round>=4?[[64,86],[66,86],[66,90],[64,89]]:[[71,85],[73,85],[73,88],[71,88]]);
  begin('cloth');const sleeve=role==='IMP'?palette('top',[[255,246,243],[238,229,230],[181,167,170],[112,94,98]]):cloth;
- shape([[69,71],[73,72],[77,80],[76,85],[70,85],[68,79]],round>=2?sleeve:cloth,[[73,75],[76,80],[75,84],[73,84]],[[70,74],[72,75],[73,81],[71,81]]);
+ if(round>=5&&role==='IMP')sleeve.push(nearest(sourceColors('top'),[35,27,32]));
+ shape(round>=4?[[63,71],[68,72],[71,77],[71,84],[69,87],[62,87],[60,81],[60,75]]:[[69,71],[73,72],[77,80],[76,85],[70,85],[68,79]],round>=2?sleeve:cloth,round>=4?[[68,74],[70,77],[70,84],[68,86],[67,81]]:[[73,75],[76,80],[75,84],[73,84]],round>=4?[[63,74],[65,74],[66,81],[64,83],[62,79]]:[[70,74],[72,75],[73,81],[71,81]]);
+ if(round>=4){line([[61,75],[61,81],[63,85]],sleeve[sleeve.length-1]);line([[63,86],[68,86]],sleeve[sleeve.length-1]);}
  if(round>=2){
   if(role==='IMP'){rect(70,84,6,2,sleeve[2]);line([[70,85],[75,85]],sleeve[0]);}
   if(role==='PL'){line([[58,91],[56,96]],cloth[2]);line([[68,91],[71,97]],cloth[2]);for(const x of [54,58,62,66,70,74])rect(x,98,2,1,cloth[0]);}
@@ -122,6 +209,28 @@ for(const [role,d]of Object.entries(designs)){
   if(role==='SP'){line([[70,90],[73,90],[73,92]],cloth[2]);line([[55,96],[59,96]],cloth[0]);}
   if(role==='RI'){const green=nearest(allowed,[100,131,66]);for(const [x,y]of [[71,75],[73,83],[56,84]]){rect(x,y,2,3,green);rect(x+1,y+2,2,1,green);}}
  }
+ if(round>=4){
+  // 直接沿用 SH 的 38×38 頭皮解剖輪廓，重新取該角色正面膚色，不拉長執行者的臉。
+  begin('skin');const head=decode(api.shaperSidePixels[0]);
+  for(let y=0;y<=66;y++)for(let x=0;x<128;x++){const i=(y*128+x)*4,[r,g,b,a]=head.data.slice(i,i+4);if(!a)continue;const tone=(r*3+g*6+b)/10;
+   const edge=[-128,-1,1,128].some(n=>!head.data[i+n*4+3]);
+   const index=edge||tone<70?4:tone<130?3:tone<175?2:tone<205?1:0;dot(x,y,skin[index]);
+  }
+  begin('fixed');const face=decode(part('face').pixels);
+  const roi={IMP:[49,46,61,55],CF:[49,48,61,56],PL:[51,46,61,56],ME:[50,44,61,54],SP:[51,46,61,56],CO:[49,46,61,53],TW:[50,45,61,55],RI:[48,45,61,55]}[role];
+  if(role!=='CO')for(let y=0;y<10;y++)for(let x=0;x<11;x++){
+   const sx=roi[0]+Math.floor(x*(roi[2]-roi[0]+1)/11),sy=roi[1]+Math.floor(y*(roi[3]-roi[1]+1)/10),i=(sy*128+sx)*4;
+   if(face.data[i+3])dot(50+x,46+y,Array.from(face.data.slice(i,i+3)));
+  }
+  // 耳朵內緣、鼻子、嘴巴和頰影依 SH 的相對位置；外部保持透明。
+  line(round>=5?[[67,55],[69,56],[68,59]]:[[66,54],[69,54],[70,56],[69,59],[67,60]],skin[3]);rect(63,56,2,2,skin[2]);
+  rect(51,57,3,1,nearest(allowed,[255,169,186]));line([[49,62],[52,62]],nearest(allowed,[98,45,40]));
+  if(role==='CO'){
+   const smile=nearest(allowed,[86,38,32]),pink=nearest(allowed,[241,128,135]),tooth=nearest(allowed,[255,240,218]);
+   line([[51,53],[52,51],[54,50],[56,50],[58,52]],smile);line([[52,46],[55,45],[58,46]],smile);
+   shape([[50,59],[57,59],[57,62],[55,64],[52,64],[50,62]],[tooth,pink,pink,smile]);rect(51,60,5,1,tooth);rect(52,62,3,1,pink);
+  }
+ }else{
  begin('skin');shape([[55,32],[67,29],[76,33],[80,41],[80,55],[77,61],[70,66],[58,66],[51,62],[48,59],[48,53],[47,53],[47,52],[48,51],[48,41],[51,36]],skin,[[76,38],[79,41],[79,55],[76,60],[70,64],[70,60],[75,54]],[[52,39],[57,35],[62,35],[58,42],[52,48]]);
  shape([[75,48],[79,47],[81,50],[80,56],[77,58],[75,55]],skin,[[78,50],[80,51],[79,55],[77,56]]);
  // 一隻眼睛直接取自原稿，保留虹膜、瞳孔及亮點；排除另一隻眼。
@@ -129,24 +238,52 @@ for(const [role,d]of Object.entries(designs)){
  for(let y=44;y<=57;y++)for(let x=48;x<=61;x++){const i=(y*128+x)*4;if(face.data[i+3]){const xx=x-48+50,yy=y;dot(xx,yy,Array.from(face.data.slice(i,i+3)));}}
  rect(51,57,4,2,nearest(allowed,[255,169,186]));line([[49,61],[52,61]],nearest(allowed,[170,103,89]));dot(47,53,skin[2]);
  // 第三輪試過張嘴，但破壞側臉輪廓；退回第二輪的小笑嘴。
+ }
  begin('hair');shape(d.hair,hair,d.shade,d.shine);
  // 髮束線只在輪廓內，不使用隨機噪點或橫條掃描。
  if(round>=2){
-  const hairMask=polygonMask(d.hair),strokes=role==='RI'?[[[53,27],[58,25],[61,26]],[[49,36],[53,35],[55,37]],[[76,32],[80,35],[79,39]],[[79,45],[82,47],[80,50]],[[72,23],[75,25],[75,28]]]:role==='CF'?[[[57,31],[62,28],[67,28]],[[76,41],[79,44],[78,48]],[[77,55],[80,57],[78,60]]]:role==='IMP'?[[[49,35],[55,32],[62,32]],[[57,28],[64,27],[70,30]],[[74,34],[78,39],[78,43]]]:[[[54,33],[59,30],[65,30]],[[77,39],[78,45],[77,50]]];
-  const keep=layer.canvas;for(const points of strokes){const temp=new Canvas();layer.canvas=temp;line(points,hair[2]);layer.canvas=keep;for(let i=0;i<16384;i++)if(hairMask[i]&&temp.data[i*4+3])keep.data.set(temp.data.slice(i*4,i*4+4),i*4);}
+  const hairMask=hairMaskFor(d),strokes=role==='RI'?[[[53,27],[58,25],[61,26]],[[49,36],[53,35],[55,37]],[[76,32],[80,35],[79,39]],[[79,45],[82,47],[80,50]],[[72,23],[75,25],[75,28]]]:role==='CF'?[[[57,31],[62,28],[67,28]],[[76,41],[79,44],[78,48]],[[77,55],[80,57],[78,60]]]:role==='IMP'?[[[49,35],[55,32],[62,32]],[[57,28],[64,27],[70,30]],[[74,34],[78,39],[78,43]]]:[[[54,33],[59,30],[65,30]],[[77,39],[78,45],[77,50]]];
+  const keep=layer.canvas;for(const points of strokes){const temp=new Canvas();layer.canvas=temp;line(points,hair[2]);layer.canvas=keep;for(let i=0;i<16384;i++)if(hairMask[i]&&(!round||round<4||[-128,-1,1,128].every(n=>hairMask[i+n]))&&temp.data[i*4+3])keep.data.set(temp.data.slice(i*4,i*4+4),i*4);}
   if(role==='PL'){line([[78,55],[79,64],[78,74],[80,83],[79,88]],hair[0]);line([[81,65],[82,75],[81,82]],hair[2]);}
   if(role==='RI'){
    // 每個捲髮是相連的小 C 形，不用鋸齒尖刺表示捲度。
    for(const [x,y]of [[52,29],[60,23],[72,26],[79,36],[81,47]]){
     const points=[[x+3,y],[x,y],[x-1,y+2],[x,y+4],[x+3,y+4],[x+4,y+2]];
     const temp=new Canvas();layer.canvas=temp;line(points,hair[2]);layer.canvas=keep;
-    for(let i=0;i<16384;i++)if(hairMask[i]&&temp.data[i*4+3])keep.data.set(temp.data.slice(i*4,i*4+4),i*4);
+    for(let i=0;i<16384;i++)if(hairMask[i]&&(!round||round<4||[-128,-1,1,128].every(n=>hairMask[i+n]))&&temp.data[i*4+3])keep.data.set(temp.data.slice(i*4,i*4+4),i*4);
    }
   }
   if(round>=3&&role==='IMP'){
    line([[51,33],[55,30],[61,29],[65,30]],hair[0]);
    line([[71,30],[75,32],[78,36]],hair[0]);
   }
+ }
+ if(round>=4){
+  const mask=hairMaskFor(d),keep=layer.canvas;
+  const strands={IMP:[[[43,34],[49,29],[56,27],[64,28]],[[50,37],[56,33],[61,33]],[[70,29],[76,32],[80,37]]],CF:[[[43,34],[49,28],[56,25],[64,25]],[[51,35],[56,30],[62,28]],[[74,30],[78,36],[78,40]]],PL:[[[42,36],[48,30],[55,27],[63,26]],[[51,36],[58,32],[64,32]],[[78,49],[80,62],[79,73]]],ME:[[[42,34],[49,29],[56,27]],[[71,30],[77,35],[78,40]]],SP:[[[43,33],[49,28],[57,25],[64,24]],[[50,38],[56,32],[62,30]],[[72,29],[77,34],[78,39]]],CO:[[[42,35],[49,30],[56,27]],[[52,33],[57,30],[62,29]],[[70,30],[76,34],[79,39]]],TW:[[[42,35],[48,29],[56,25],[63,24]],[[49,38],[55,32],[61,29]],[[72,28],[77,33],[79,38]]],RI:[[[42,33],[47,28],[54,25]],[[54,27],[59,22],[64,21]],[[71,25],[77,29],[80,34]]]}[role];
+  for(const points of strands){const temp=new Canvas();layer.canvas=temp;line(points,hair[0]);layer.canvas=keep;
+   for(let i=0;i<16384;i++)if(mask[i]&&[-128,-1,1,128].every(n=>mask[i+n])&&temp.data[i*4+3])keep.data.set(temp.data.slice(i*4,i*4+4),i*4);
+  }
+ }
+ if(round>=5){
+  const mask=hairMaskFor(d),data=layer.canvas.data;
+  // 深色後腦面積與細髮絲分開：第五色形成連續髮束，不畫隨機條紋。
+  for(let y=36;y<65;y++)for(let x=69;x<90;x++){const i=y*128+x;if(!mask[i]||[-128,-1,1,128].some(n=>!mask[i+n]))continue;
+   const posterior=[1,2].some(n=>!mask[i+n]);if(posterior||(round<6&&x>=76&&x<=78&&y>=44&&y<=53))dot(x,y,hair[3]);
+  }
+ }
+ if(round>=6){
+  const mask=hairMaskFor(d),keep=layer.canvas;
+  const deepStrands={IMP:[[[74,33],[79,38],[79,46],[73,52]],[[50,35],[57,31],[63,31]]],CF:[[[75,34],[79,40],[77,48],[72,54]],[[48,37],[55,32],[61,31]]],PL:[[[77,36],[80,44],[78,53],[74,59]],[[78,64],[81,75],[80,85]]],ME:[[[74,40],[77,46],[75,54],[72,57]]],SP:[[[74,34],[78,41],[76,49],[72,53]],[[51,38],[58,32],[63,31]]],CO:[[[73,35],[78,41],[76,48],[71,54]],[[45,36],[51,32],[57,31]]],TW:[[[75,34],[79,42],[76,50],[72,54]],[[49,37],[55,31],[61,29]]],RI:[[[72,31],[78,36],[79,41],[76,45]],[[77,46],[79,49],[76,53],[72,54]],[[45,35],[48,31],[53,30],[55,32]]]}[role];
+  for(const points of deepStrands){const temp=new Canvas();layer.canvas=temp;line(points,hair[3]);layer.canvas=keep;
+   for(let i=0;i<16384;i++)if(mask[i]&&[-128,-1,1,128].every(n=>mask[i+n])&&temp.data[i*4+3])keep.data.set(temp.data.slice(i*4,i*4+4),i*4);
+  }
+  // 瀏海高光沿個別髮束走向向前收束，避免整片扁平色塊。
+  const tips={IMP:[[43,36],[48,33],[54,32]],CF:[[44,36],[49,32],[55,30]],PL:[[44,36],[49,32],[55,31]],ME:[[49,38],[54,37],[59,38]],SP:[[45,37],[50,33],[56,30]],CO:[[43,36],[48,32],[54,30]],TW:[[44,37],[49,32],[55,29]],RI:[[43,37],[46,34],[50,33]]}[role];
+  const temp=new Canvas();layer.canvas=temp;line(tips,hair[0]);
+  if(role==='ME'){line([[53,40],[56,41],[58,43]],hair[0]);line([[73,42],[75,46],[74,50]],hair[0]);}
+  layer.canvas=keep;
+  for(let i=0;i<16384;i++)if(mask[i]&&[-128,-1,1,128].every(n=>mask[i+n])&&temp.data[i*4+3])keep.data.set(temp.data.slice(i*4,i*4+4),i*4);
  }
  begin('fixed');
  if(role==='PL'){
@@ -156,12 +293,12 @@ for(const [role,d]of Object.entries(designs)){
  if(role==='ME'){
   const cap=palette('hat',[[72,77,128],[55,61,107],[41,45,82],[23,24,39]]);
   shape([[45,27],[49,24],[62,15],[67,13],[75,17],[83,24],[85,29],[81,33],[47,33]],cap,[[76,20],[82,25],[83,29],[77,31]],[[49,26],[63,17],[67,16],[69,18],[54,27]]);
-  shape([[45,31],[81,31],[80,37],[49,37],[42,36],[42,34]],cap,[[72,32],[80,32],[79,36],[71,36]],[[47,32],[65,32],[62,34],[44,35]]);
+  shape(round>=6?[[43,31],[81,31],[80,37],[47,37],[39,36],[39,34]]:[[45,31],[81,31],[80,37],[49,37],[42,36],[42,34]],cap,[[72,32],[80,32],[79,36],[71,36]],[[47,32],[65,32],[62,34],[44,35]]);
   rect(53,28,3,4,nearest(allowed,[255,207,104]));dot(54,31,nearest(allowed,[236,175,73]));
  }
  if(role==='SP'){
   const rim=palette('eyewear',[[162,118,100],[125,87,76],[77,53,50],[65,43,41]]);
-  line([[49,51],[58,51],[60,53],[59,58],[51,59],[49,57],[49,51]],rim[3]);line([[60,53],[77,51]],rim[2]);dot(51,52,rim[0]);
+  line(round>=4?[[49,49],[59,49],[61,51],[60,56],[51,57],[49,55],[49,49]]:[[49,51],[58,51],[60,53],[59,58],[51,59],[49,57],[49,51]],rim[3]);line(round>=4?[[61,51],[68,53]]:[[60,53],[77,51]],rim[2]);dot(51,round>=4?50:52,rim[0]);
  }
  if(role==='CO'){
   const scarf=palette('neck',[[255,154,67],[233,112,49],[107,62,128],[56,43,99]]);
@@ -178,6 +315,20 @@ for(const [role,d]of Object.entries(designs)){
  }
  if(role==='RI'){
   const ear=palette('ear',[[255,243,175],[255,209,106],[141,77,34],[66,42,34]]);shape([[77,59],[80,60],[82,63],[80,66],[77,64],[75,62]],ear,null,[[77,60],[79,61],[78,63]]);
+ }
+ if(round>=6){
+  // 在真正合成的外緣補深色，內部高光、眼睛亮點和衣服花紋不動。
+  // 修正在原來所屬圖層上，所以換髮色／衣色仍會染到同一個外框。
+  const candidates=allowed.filter(({rgb})=>(rgb[0]*3+rgb[1]*6+rgb[2])/10<85&&Math.max(...rgb)>18);
+  for(const legs of legLayers){
+   const canvas=new Canvas(),owner=new Int16Array(16384).fill(-1),all=[legs,...layers];
+   all.forEach((l,j)=>{canvas.ctx.drawImage(l.canvas,0,0);for(let i=0;i<16384;i++)if(l.canvas.data[i*4+3])owner[i]=j;});
+   const pixels=canvas.data;
+   for(let i=129;i<16255;i++)if(pixels[i*4+3]&&[-128,-1,1,128].some(n=>!pixels[(i+n)*4+3])){
+    const rgb=Array.from(pixels.slice(i*4,i*4+3));
+    if((rgb[0]*3+rgb[1]*6+rgb[2])/10>=85)all[owner[i]].canvas.data.set(nearest(candidates,rgb.map(c=>c*.19)),i*4);
+   }
+  }
  }
  // 完整每角色、每圖層 RLE，可用 Piskel 匯出的同尺寸圖層直接替換。
  function encode(canvas){const bytes=[];for(let y=0;y<128;y++){let x=0;while(x<128){if(!canvas.data[(y*128+x)*4+3]){x++;continue;}const start=x;while(x<128&&canvas.data[(y*128+x)*4+3])x++;bytes.push(y,start,x-start);for(let k=start;k<x;k++)bytes.push(...canvas.data.slice((y*128+k)*4,(y*128+k)*4+4));}}return Buffer.from(bytes).toString('base64');}

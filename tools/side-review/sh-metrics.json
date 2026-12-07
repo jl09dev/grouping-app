@@ -1,0 +1,724 @@
+{
+  "method": {
+    "head": "body alpha y<=66 union original hair alpha; inclusive bounds",
+    "scalp": "underlying original body head alpha, including its outline",
+    "rear": "posterior extension at equal y, rows29..50; report median/max rather than subtract unrelated bounding-box extrema",
+    "features": "manual semantic ROI traced against SH pixels; relative to head top-left",
+    "walk": "joints manually traced, knee angle computed; shoe red connected components exclude neutral soles",
+    "shades": "exact RGB plus 32-luma bins; RGB microvariation is not an independent artistic shade"
+  },
+  "head": {
+    "headBox": {
+      "x": 35,
+      "y": 21,
+      "width": 49,
+      "height": 46,
+      "area": 1559
+    },
+    "scalpBox": {
+      "x": 45,
+      "y": 29,
+      "width": 38,
+      "height": 38,
+      "area": 1221
+    },
+    "hairBox": {
+      "x": 35,
+      "y": 21,
+      "width": 49,
+      "height": 45,
+      "area": 1115
+    },
+    "hairAreaRatio": 0.7152,
+    "topThickness": 8,
+    "rearThicknessMedian": 2,
+    "rearThicknessMax": 7,
+    "rearRows": [
+      {
+        "y": 29,
+        "pixels": 7
+      },
+      {
+        "y": 30,
+        "pixels": 7
+      },
+      {
+        "y": 31,
+        "pixels": 3
+      },
+      {
+        "y": 32,
+        "pixels": 3
+      },
+      {
+        "y": 33,
+        "pixels": 3
+      },
+      {
+        "y": 34,
+        "pixels": 2
+      },
+      {
+        "y": 35,
+        "pixels": 3
+      },
+      {
+        "y": 36,
+        "pixels": 2
+      },
+      {
+        "y": 37,
+        "pixels": 3
+      },
+      {
+        "y": 38,
+        "pixels": 2
+      },
+      {
+        "y": 39,
+        "pixels": 2
+      },
+      {
+        "y": 40,
+        "pixels": 1
+      },
+      {
+        "y": 41,
+        "pixels": 0
+      },
+      {
+        "y": 42,
+        "pixels": 1
+      },
+      {
+        "y": 43,
+        "pixels": 1
+      },
+      {
+        "y": 44,
+        "pixels": 1
+      },
+      {
+        "y": 45,
+        "pixels": 1
+      },
+      {
+        "y": 46,
+        "pixels": 1
+      },
+      {
+        "y": 47,
+        "pixels": 0
+      },
+      {
+        "y": 48,
+        "pixels": 0
+      },
+      {
+        "y": 49,
+        "pixels": 0
+      },
+      {
+        "y": 50,
+        "pixels": 0
+      }
+    ]
+  },
+  "outline": {
+    "boundaryPixels": 167,
+    "boundaryComponents8": 1,
+    "colors": {
+      "exactRGB": 42,
+      "luminanceBins32": 4,
+      "top": [
+        {
+          "rgb": "#400d10",
+          "pixels": 120
+        },
+        {
+          "rgb": "#1e0b0e",
+          "pixels": 3
+        },
+        {
+          "rgb": "#1f0b0f",
+          "pixels": 2
+        },
+        {
+          "rgb": "#220e10",
+          "pixels": 2
+        },
+        {
+          "rgb": "#221b1d",
+          "pixels": 2
+        },
+        {
+          "rgb": "#2b090c",
+          "pixels": 2
+        },
+        {
+          "rgb": "#860d23",
+          "pixels": 1
+        },
+        {
+          "rgb": "#200d0f",
+          "pixels": 1
+        }
+      ]
+    },
+    "nominalWidth": 1,
+    "fullBodyBoundaryPixels": 271,
+    "fullBodyBoundaryComponents8": 1,
+    "note": "1px outer stroke; intersections with hair shadow form thicker dark clusters, not a uniform multi-pixel outline"
+  },
+  "shades": {
+    "hair": {
+      "exactRGB": 5,
+      "luminanceBins32": 3,
+      "top": [
+        {
+          "rgb": "#b0061a",
+          "pixels": 512
+        },
+        {
+          "rgb": "#390809",
+          "pixels": 363
+        },
+        {
+          "rgb": "#780315",
+          "pixels": 121
+        },
+        {
+          "rgb": "#fb2632",
+          "pixels": 74
+        },
+        {
+          "rgb": "#970517",
+          "pixels": 45
+        }
+      ]
+    },
+    "skin": {
+      "exactRGB": 221,
+      "luminanceBins32": 5,
+      "top": [
+        {
+          "rgb": "#ebb793",
+          "pixels": 103
+        },
+        {
+          "rgb": "#ebb792",
+          "pixels": 92
+        },
+        {
+          "rgb": "#eab692",
+          "pixels": 66
+        },
+        {
+          "rgb": "#ebb692",
+          "pixels": 59
+        },
+        {
+          "rgb": "#eab691",
+          "pixels": 37
+        },
+        {
+          "rgb": "#ecb793",
+          "pixels": 35
+        },
+        {
+          "rgb": "#ebb893",
+          "pixels": 30
+        },
+        {
+          "rgb": "#ebb691",
+          "pixels": 28
+        }
+      ]
+    },
+    "hoodie": {
+      "exactRGB": 431,
+      "luminanceBins32": 6,
+      "top": [
+        {
+          "rgb": "#30070c",
+          "pixels": 4
+        },
+        {
+          "rgb": "#32080c",
+          "pixels": 4
+        },
+        {
+          "rgb": "#34080d",
+          "pixels": 4
+        },
+        {
+          "rgb": "#2b090c",
+          "pixels": 3
+        },
+        {
+          "rgb": "#c51822",
+          "pixels": 3
+        },
+        {
+          "rgb": "#c0161f",
+          "pixels": 3
+        },
+        {
+          "rgb": "#31080c",
+          "pixels": 3
+        },
+        {
+          "rgb": "#32070c",
+          "pixels": 3
+        }
+      ]
+    }
+  },
+  "features": {
+    "ear": {
+      "roi": [
+        64,
+        53,
+        70,
+        61
+      ],
+      "relative": [
+        29,
+        32
+      ],
+      "size": [
+        7,
+        9
+      ]
+    },
+    "brow": {
+      "roi": [
+        52,
+        46,
+        60,
+        49
+      ],
+      "relative": [
+        17,
+        25
+      ],
+      "size": [
+        9,
+        4
+      ]
+    },
+    "eye": {
+      "roi": [
+        50,
+        50,
+        58,
+        55
+      ],
+      "relative": [
+        15,
+        29
+      ],
+      "size": [
+        9,
+        6
+      ]
+    },
+    "nose": {
+      "roi": [
+        45,
+        53,
+        47,
+        56
+      ],
+      "relative": [
+        10,
+        32
+      ],
+      "size": [
+        3,
+        4
+      ]
+    },
+    "mouth": {
+      "roi": [
+        49,
+        62,
+        52,
+        62
+      ],
+      "relative": [
+        14,
+        41
+      ],
+      "size": [
+        4,
+        1
+      ]
+    },
+    "cheekShadow": {
+      "roi": [
+        62,
+        56,
+        64,
+        57
+      ],
+      "relative": [
+        27,
+        35
+      ],
+      "size": [
+        3,
+        2
+      ]
+    },
+    "blush": {
+      "present": false,
+      "note": "SH has olive/brown cheek shadow rather than a separate pink blush; eight roles keep their front blush palette"
+    }
+  },
+  "arm": {
+    "bodyHandROI": {
+      "x": 62,
+      "y": 83,
+      "width": 9,
+      "height": 8,
+      "area": 65
+    },
+    "visibleHand": null,
+    "note": "hoodie covers the original bare hand; sleeve has a dark inner seam. Eight roles expose a hand below cuff as requested."
+  },
+  "walk": [
+    {
+      "frame": 1,
+      "headBounds": {
+        "x": 35,
+        "y": 21,
+        "width": 49,
+        "height": 45,
+        "area": 1539
+      },
+      "legBounds": {
+        "x": 46,
+        "y": 92,
+        "width": 33,
+        "height": 20,
+        "area": 489
+      },
+      "shoes": [
+        {
+          "x": 59,
+          "y": 99,
+          "width": 17,
+          "height": 8,
+          "area": 73,
+          "liftFrom111": 5
+        },
+        {
+          "x": 49,
+          "y": 107,
+          "width": 9,
+          "height": 2,
+          "area": 16,
+          "liftFrom111": 3
+        }
+      ],
+      "soleROIs": {
+        "near": [
+          46,
+          100,
+          66,
+          111
+        ],
+        "far": [
+          67,
+          99,
+          78,
+          109
+        ]
+      },
+      "soleLiftFrom111": {
+        "near": 0,
+        "far": 2
+      },
+      "joints": {
+        "near": [
+          [
+            63,
+            92
+          ],
+          [
+            59,
+            100
+          ],
+          [
+            54,
+            107
+          ]
+        ],
+        "far": [
+          [
+            66,
+            92
+          ],
+          [
+            69,
+            98
+          ],
+          [
+            72,
+            105
+          ]
+        ]
+      },
+      "kneeAngles": {
+        "near": 171,
+        "far": 177
+      }
+    },
+    {
+      "frame": 2,
+      "headBounds": {
+        "x": 35,
+        "y": 19,
+        "width": 49,
+        "height": 47,
+        "area": 1587
+      },
+      "legBounds": {
+        "x": 51,
+        "y": 92,
+        "width": 23,
+        "height": 20,
+        "area": 400
+      },
+      "shoes": [
+        {
+          "x": 55,
+          "y": 99,
+          "width": 17,
+          "height": 8,
+          "area": 71,
+          "liftFrom111": 5
+        }
+      ],
+      "soleROIs": {
+        "near": [
+          51,
+          104,
+          69,
+          111
+        ],
+        "far": [
+          70,
+          99,
+          73,
+          108
+        ]
+      },
+      "soleLiftFrom111": {
+        "near": 0,
+        "far": 3
+      },
+      "joints": {
+        "near": [
+          [
+            63,
+            92
+          ],
+          [
+            64,
+            100
+          ],
+          [
+            60,
+            107
+          ]
+        ],
+        "far": [
+          [
+            66,
+            92
+          ],
+          [
+            68,
+            97
+          ],
+          [
+            68,
+            104
+          ]
+        ]
+      },
+      "kneeAngles": {
+        "near": 143,
+        "far": 158
+      }
+    },
+    {
+      "frame": 3,
+      "headBounds": {
+        "x": 35,
+        "y": 21,
+        "width": 49,
+        "height": 45,
+        "area": 1539
+      },
+      "legBounds": {
+        "x": 46,
+        "y": 92,
+        "width": 33,
+        "height": 20,
+        "area": 489
+      },
+      "shoes": [
+        {
+          "x": 49,
+          "y": 101,
+          "width": 18,
+          "height": 8,
+          "area": 72,
+          "liftFrom111": 3
+        },
+        {
+          "x": 68,
+          "y": 99,
+          "width": 8,
+          "height": 8,
+          "area": 46,
+          "liftFrom111": 5
+        }
+      ],
+      "soleROIs": {
+        "near": [
+          67,
+          99,
+          78,
+          109
+        ],
+        "far": [
+          46,
+          100,
+          66,
+          111
+        ]
+      },
+      "soleLiftFrom111": {
+        "near": 2,
+        "far": 0
+      },
+      "joints": {
+        "near": [
+          [
+            66,
+            92
+          ],
+          [
+            69,
+            98
+          ],
+          [
+            72,
+            105
+          ]
+        ],
+        "far": [
+          [
+            63,
+            92
+          ],
+          [
+            59,
+            100
+          ],
+          [
+            54,
+            107
+          ]
+        ]
+      },
+      "kneeAngles": {
+        "near": 177,
+        "far": 171
+      }
+    },
+    {
+      "frame": 4,
+      "headBounds": {
+        "x": 35,
+        "y": 19,
+        "width": 49,
+        "height": 47,
+        "area": 1587
+      },
+      "legBounds": {
+        "x": 51,
+        "y": 92,
+        "width": 23,
+        "height": 20,
+        "area": 402
+      },
+      "shoes": [
+        {
+          "x": 53,
+          "y": 100,
+          "width": 20,
+          "height": 9,
+          "area": 82,
+          "liftFrom111": 3
+        }
+      ],
+      "soleROIs": {
+        "near": [
+          70,
+          99,
+          73,
+          108
+        ],
+        "far": [
+          51,
+          104,
+          69,
+          111
+        ]
+      },
+      "soleLiftFrom111": {
+        "near": 3,
+        "far": 0
+      },
+      "joints": {
+        "near": [
+          [
+            63,
+            92
+          ],
+          [
+            62,
+            98
+          ],
+          [
+            66,
+            105
+          ]
+        ],
+        "far": [
+          [
+            66,
+            92
+          ],
+          [
+            63,
+            100
+          ],
+          [
+            58,
+            107
+          ]
+        ]
+      },
+      "kneeAngles": {
+        "near": 141,
+        "far": 165
+      }
+    }
+  ]
+}
