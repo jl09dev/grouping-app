@@ -5,6 +5,7 @@ window.AVATAR_SLOTS = [
   { id: "skin",   name: "膚色" },
   { id: "hair",   name: "髮型" },
   { id: "outfit", name: "衣服" },
+  { id: "shoes", name: "鞋子" },
   { id: "hat",    name: "帽子" },
   { id: "acc",    name: "配件" }
 ];
@@ -41,6 +42,12 @@ window.ITEMS = [
   { id: "outfit-co-pixel-look", slot: "outfit", name: "奶油色休閒外套", price: 0, color: "#DBBA93", lookRole: "CO", lookPair: "hair-co-pixel-look" },
   { id: "outfit-tw-pixel-look", slot: "outfit", name: "玫瑰粉針織套裝", price: 0, color: "#B07686", lookRole: "TW", lookPair: "hair-tw-pixel-look" },
   { id: "outfit-ri-pixel-look", slot: "outfit", name: "赭黃色戶外外套", price: 0, color: "#A77939", lookRole: "RI", lookPair: "hair-ri-pixel-look" },
+  { id: "shoes-default", slot: "shoes", name: "原版鞋子", price: 0 },
+  { id: "SH-shoes", slot: "shoes", name: "休閒鞋", price: 0 },
+  { id: "IMP-shoes", slot: "shoes", name: "皮鞋", price: 0 },
+  { id: "PL-shoes", slot: "shoes", name: "瑪莉珍鞋", price: 0 },
+  { id: "CO-shoes", slot: "shoes", name: "高筒帆布鞋", price: 0 },
+  { id: "TW-shoes", slot: "shoes", name: "靴子", price: 0 },
   { id: "hat-none",  slot: "hat", name: "不戴",     price: 0 },
   { id: "hat-cap",   slot: "hat", name: "棒球帽",   price: 20, color: "#C0392B" },
   { id: "hat-crown", slot: "hat", name: "皇冠",     price: 120, color: "#E5B53B" },
@@ -66,7 +73,7 @@ window.ITEMS = [
 ];
 
 // 預設造型（新玩家）
-window.DEFAULT_AVATAR = { skin: "skin-1", hair: "hair-short", hairColor: "brown", outfit: "outfit-tee", outfitColor: "sky", hat: "hat-none", acc: "acc-none" };
+window.DEFAULT_AVATAR = { skin: "skin-1", hair: "hair-short", hairColor: "brown", outfit: "outfit-tee", outfitColor: "sky", hat: "hat-none", acc: "acc-none", shoes: "shoes-default" };
 
 // 金幣獎勵規則（所有部分都照這張表發金幣，不要自己訂數字）
 window.REWARDS = {

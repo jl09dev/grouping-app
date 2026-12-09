@@ -7709,7 +7709,7 @@
     if (!pixellabTurnArt[role]) return false;
     const parts = selectedAvatarParts(avatar), base = roleWardrobe(role);
     const keys = new Set([...Object.keys(base), ...Object.keys(parts)]
-      .filter(key => !['role', 'colors', 'skin'].includes(key)));
+      .filter(key => !['role', 'colors', 'skin', 'shoes'].includes(key)));
     for (const key of keys) if ((parts[key] || '') !== (base[key] || '')) return false;
     return true;
   }
@@ -14311,6 +14311,7 @@
   // 髮型與服裝為同一組四方向素材，選任一部件時一起試穿。
   function withSelectedWardrobeItem(avatar, item) {
     const next = {...avatar, [item.slot]: item.id};
+    if (['hair', 'outfit', 'skin', 'shoes'].includes(item.slot)) next.preset = undefined;
     if (item.lookPair) {
       next[item.slot === 'hair' ? 'outfit' : 'hair'] = item.lookPair;
     } else if (item.slot === 'hair' && itemById.get(avatar.outfit)?.lookPair) {
@@ -14659,6 +14660,33 @@
   }
 
   // 公開七個參數不變；原尺寸測試另可傳 walking，精確指定四格影格。
+  const shoeSprites = new WeakMap();
+
+  // 側面及整套造型使用本角色底圖，只替換鞋底區域。
+  function withSelectedShoes(sprite, avatar, facing) {
+    const shoes = wardrobeLayer(avatar.shoes);
+    if (!shoes || wardrobeArt[avatar.shoes]?.slot !== 'shoes') return sprite;
+    let variants = shoeSprites.get(sprite);
+    if (!variants) shoeSprites.set(sprite, variants = new Map());
+    const key = avatar.shoes + ':' + facing;
+    if (variants.has(key)) return variants.get(key);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(sprite, 0, 0);
+    const side = facing === 'left' || facing === 'right';
+    const width = side ? 34 : 48;
+    ctx.clearRect(40, 103, 48, 11);
+    if (facing === 'right') {
+      ctx.translate(128, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(shoes, 40, 97, 48, 17, (128 - width) / 2, 97, width, 17);
+    variants.set(key, canvas);
+    return canvas;
+  }
+
   function drawAvatar(ctx,avatar,x,y,scale=1,frame=0,facing='down') {
     const nativePreview=arguments[7]||false,walking=arguments[8]||false;
     ctx.imageSmoothingEnabled=false;
@@ -14679,6 +14707,7 @@
       sprite=portraitCanvases.get(role);
     }else sprite=savedSprite(avatar);
     if(facing!=='left'&&facing!=='right'&&!turn?.[facing])sprite=withGear(sprite,avatar,wardrobeRole(avatar.wardrobe,avatar.role),'down');
+    sprite = withSelectedShoes(sprite, avatar, facing);
     if(nativePreview)ctx.drawImage(sprite,x-64*scale,y-112*scale,128*scale,128*scale);
     else ctx.drawImage(sprite,16,16,96,96,x-8*scale,y-(16+((facing==='up'||facing==='down')&&frame?1:0))*scale,16*scale,16*scale);
   }
@@ -14769,6 +14798,7 @@
     const game = window.Game;
     const draft = {...game.get().avatar};
     if(roleLooks[role])draft.role=role;
+    let portraitDraft = null;
     let active = slots[0].id, preview = draft, animation, busy=false, mounted=true, dirty=false;
     el.innerHTML = '<div class="card"><h2>換裝屋</h2><div class="avatar-editor-layout"><canvas width="320" height="180" role="img" aria-label="小人大預覽"></canvas><div class="avatar-choices"></div></div><div class="stack"><button class="btn-secondary" type="button" data-shuffle>隨機搭配</button><button class="btn-primary" type="button" data-finish>完成，進入街道</button></div></div>';
     const fitting=document.createElement('section');fitting.dataset.fittingMap='';fitting.setAttribute('aria-label','試走小地圖');
@@ -14791,8 +14821,12 @@
     const balance=document.createElement('p');balance.setAttribute('aria-live','polite');
     choices.before(balance);
 
+    // 試穿其他角色時只更新該角色的草稿，正式存檔仍屬於本人。
+    function editingAvatar() { return portraitDraft || draft; }
+
     // 重畫分類和部件縮圖。
     function showChoices() {
+      const edited = editingAvatar();
       balance.textContent='金幣：'+game.get().coins;
       signature.textContent='你的招牌：'+(roleLooks[preview.role]?.markName || '角色尚未決定');
       colors.replaceChildren();
@@ -14801,20 +14835,20 @@
       if(palette)for(const [id,color] of Object.entries(palette)){
         const button=document.createElement('button');button.type='button';button.className='btn-secondary';
         button.dataset.color=id;button.textContent=color.name;button.setAttribute('aria-label',(active==='hair'?'髮色：':'衣服顏色：')+color.name);
-        button.setAttribute('aria-pressed',String(draft[active==='hair'?'hairColor':'outfitColor']===id));
+        button.setAttribute('aria-pressed',String(edited[active==='hair'?'hairColor':'outfitColor']===id));
         colors.append(button);
       }
       choices.innerHTML = '<div class="avatar-tabs" aria-label="部件分類">' + slots.map(slot =>
         '<button class="btn-secondary ' + (slot.id===active?'selected':'') + '" data-slot="' + slot.id + '" aria-pressed="' + (slot.id===active) + '">' + slot.name + '</button>'
-      ).join('') + '</div><div class="avatar-items">' + items.filter(item => item.slot===active && (!item.lookRole || item.lookRole===draft.role)).map(item => {
+      ).join('') + '</div><div class="avatar-items">' + items.filter(item => item.slot===active && (!item.lookRole || item.lookRole===edited.role)).map(item => {
         const name = item.id === window.DEFAULT_AVATAR.hair ? "原版髮型" : item.id === window.DEFAULT_AVATAR.outfit ? "原版服裝" : item.name;
         const owns = game.get().owned.includes(item.id);
-        return '<button class="btn-secondary ' + (draft[active]===item.id?'selected':'') + '" data-item="' + item.id + '" aria-pressed="' + (draft[active]===item.id) + '"><canvas width="24" height="24" aria-hidden="true"></canvas><span>' + name + '</span>' + (owns?'':'<small><i class="pixel-lock" aria-hidden="true"></i> ' + item.price + ' 金幣</small>') + '</button>';
+        return '<button class="btn-secondary ' + (edited[active]===item.id?'selected':'') + '" data-item="' + item.id + '" aria-pressed="' + (edited[active]===item.id) + '"><canvas width="24" height="24" aria-hidden="true"></canvas><span>' + name + '</span>' + (owns?'':'<small><i class="pixel-lock" aria-hidden="true"></i> ' + item.price + ' 金幣</small>') + '</button>';
       }).join('') + '</div><p class="muted avatar-hint" aria-live="polite"></p>';
       if (wearingSet) choices.querySelector('.avatar-hint').textContent = "整套造型會搭配固定的髮型與服裝，並使用原色。";
       choices.querySelectorAll('[data-item]').forEach(button => {
         const item = items.find(i => i.id === button.dataset.item);
-        drawAvatar(button.querySelector('canvas').getContext('2d'),withSelectedWardrobeItem(draft,item),12,20);
+        drawAvatar(button.querySelector('canvas').getContext('2d'),withSelectedWardrobeItem(edited,item),12,20);
       });
     }
 
@@ -14833,26 +14867,26 @@
     async function choose(event) {
       const button = event.target.closest('button');
       if (!button || busy || button.dataset.move) return;
+      const edited = editingAvatar();
       if(button.dataset.color){
-        dirty=true;portraitSelect.value='';draft[active==='hair'?'hairColor':'outfitColor']=button.dataset.color;
-        preview=draft;showChoices();return;
+        if (!portraitDraft) dirty=true;
+        edited[active==='hair'?'hairColor':'outfitColor']=button.dataset.color;
+        preview=edited;showChoices();return;
       }
       if (button.dataset.slot) {
         active = button.dataset.slot;
-        portraitSelect.value = '';
-        preview = draft;
+        preview = edited;
         showChoices();
       } else if (button.dataset.item) {
-        portraitSelect.value='';
         const id = button.dataset.item;
         const item = itemById.get(id);
         if (game.get().owned.includes(id)) {
-          dirty=true;
-          Object.assign(draft, withSelectedWardrobeItem(draft, item));
-          preview = draft;
+          if (!portraitDraft) dirty=true;
+          Object.assign(edited, withSelectedWardrobeItem(edited, item));
+          preview = edited;
           showChoices();
         } else {
-          preview = withSelectedWardrobeItem(draft, item);
+          preview = withSelectedWardrobeItem(edited, item);
           const hint=choices.querySelector('.avatar-hint');
           hint.textContent = '此部件尚未擁有，目前只預覽。';
           const buy=document.createElement('button');buy.type='button';buy.className='btn-secondary';
@@ -14871,14 +14905,14 @@
         }
         finally {busy=false;}
       } else if (button.hasAttribute('data-shuffle')) {
-        dirty=true;
-        portraitSelect.value = '';
+        if (!portraitDraft) dirty=true;
+        edited.preset = undefined;
         const seed = Math.floor(performance.now());
         for (const [index,slot] of slots.entries()) {
           const available = items.filter(i => i.slot===slot.id && !i.lookPair && game.get().owned.includes(i.id));
-          draft[slot.id] = available[(seed+index)%available.length].id;
+          edited[slot.id] = available[(seed+index)%available.length].id;
         }
-        preview = draft;
+        preview = edited;
         showChoices();
       } else if (button.hasAttribute('data-finish')) {
         busy=true;
@@ -14897,14 +14931,16 @@
     // 同帳號另一個分頁更新時重畫所有權；未修改的草稿跟隨已儲存穿搭。
     function sync() {
       if(!mounted)return;
-      if(!dirty){Object.assign(draft,game.get().avatar);preview=draft;}
+      if(!dirty){Object.assign(draft,game.get().avatar);if(!portraitDraft)preview=draft;}
       showChoices();
     }
     // 預覽九種角色不更改本人測驗角色或已儲存穿搭。
     function choosePortrait() {
       const choice = portraitSelect.value;
       const item = itemById.get(choice);
-      preview = item?.lookRole ? withSelectedWardrobeItem(rolePreset(item.lookRole), item) : choice ? rolePreset(choice) : draft;
+      portraitDraft = item?.lookRole ? withSelectedWardrobeItem(rolePreset(item.lookRole), item)
+        : choice ? {...rolePreset(choice)} : null;
+      preview = editingAvatar();
       showChoices();
     }
     portraitSelect.addEventListener('change',choosePortrait);
