@@ -1,4 +1,4 @@
-# D 交接：用 PixelLab 完成換裝（髮型、衣服、小道具）
+# 換裝交接（A）：用 PixelLab 完成髮型、衣服、小道具
 
 分支：`d-pixellab-wardrobe`（已包含目前進度）。完成後開 PR 給芊禕合併，**不要直接推 main**。
 
