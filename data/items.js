@@ -25,10 +25,21 @@ window.ITEMS = [
   { id: "hat-cap",   slot: "hat", name: "棒球帽",   price: 20, color: "#C0392B" },
   { id: "hat-crown", slot: "hat", name: "皇冠",     price: 120, color: "#E5B53B" },
   { id: "hat-grad",  slot: "hat", name: "學士帽",   price: 80, color: "#111111" },
+  { id: "hat-beanie", slot: "hat", name: "毛帽",     price: 30, color: "#E57373" },
+  { id: "hat-beret",  slot: "hat", name: "貝雷帽",   price: 40, color: "#8E2C3A" },
+  { id: "hat-straw",  slot: "hat", name: "草帽",     price: 40, color: "#E8C872" },
+  { id: "hat-flower", slot: "hat", name: "花冠",     price: 50, color: "#F28DB2" },
+  { id: "hat-bunny",  slot: "hat", name: "兔耳髮箍", price: 60, color: "#F5F5F5" },
+  { id: "hat-witch",  slot: "hat", name: "巫師帽",   price: 100, color: "#5B3F8C" },
   { id: "acc-none",    slot: "acc", name: "不戴",     price: 0 },
   { id: "acc-glasses", slot: "acc", name: "眼鏡",     price: 20, color: "#111111" },
   { id: "acc-laptop",  slot: "acc", name: "筆電",     price: 50, color: "#9AA3AD" },
-  { id: "acc-coffee",  slot: "acc", name: "咖啡",     price: 15, color: "#7B4B2A" }
+  { id: "acc-coffee",  slot: "acc", name: "咖啡",     price: 15, color: "#7B4B2A" },
+  { id: "acc-boba",    slot: "acc", name: "珍珠奶茶", price: 20, color: "#C8A27A" },
+  { id: "acc-book",    slot: "acc", name: "課本",     price: 25, color: "#3F7CAC" },
+  { id: "acc-sunglasses", slot: "acc", name: "墨鏡",  price: 30, color: "#111111" },
+  { id: "acc-balloon", slot: "acc", name: "氣球",     price: 35, color: "#E74C3C" },
+  { id: "acc-wand",    slot: "acc", name: "星星魔杖", price: 70, color: "#F4C542" }
 ];
 
 // 預設造型（新玩家）
