@@ -14344,27 +14344,58 @@
   }
 
   // 依髮色、衣服色、膚色重新上色，再疊上帽子與配件。
+  // 只衣物遮罩允許取用動作方向的服裝像素。
+  function withDirectionalPart(canvas, destinationLabels, donorRole, facing, palette, kind, top, bottom) {
+    const ctx = canvas.getContext('2d');
+    const destination = ctx.getImageData(0, 0, 128, 128);
+    const donorLabels = decodeMask(pixellabTurnMasks[donorRole][facing]);
+    const donor = tintSideArt(decodeLayer(pixellabTurnArt[donorRole][facing]), palette, maskData(donorLabels, kind))
+      .getContext('2d').getImageData(0, 0, 128, 128).data;
+    for (let y = top; y < bottom; y++) {
+      for (let x = 0; x < 128; x++) {
+        const index = y * 128 + x, offset = index * 4;
+        if (donorLabels[index] !== kind || !donor[offset + 3]) continue;
+        if (destinationLabels[index] !== kind && destination.data[offset + 3]) continue;
+        destination.data.set(donor.subarray(offset, offset + 4), offset);
+      }
+    }
+    ctx.putImageData(destination, 0, 0);
+    return canvas;
+  }
+
   function pixellabTurn(avatar) {
     const item = itemById.get(avatar.outfit);
     if (item?.lookRole === avatar.role && item.lookPair === avatar.hair && pixellabWardrobeArt[item.id]) {
       return pixellabWardrobeTurn(avatar, item.id);
     }
-    if (!isRoleDefaultLook(avatar)) return null;
     const role = wardrobeRole(avatar.wardrobe, avatar.role), parts = selectedAvatarParts(avatar);
+    const outfitRole = (parts.outer || parts.dress || parts.top)?.split('-')[0];
+    const hasAlternateClothes = outfitRole && outfitRole !== role && pixellabTurnArt[outfitRole];
+    const hairRole = parts.hair?.split('-')[0];
+    const hasAlternateHair = hairRole && hairRole !== role && pixellabTurnArt[hairRole];
+    const defaultLook = isRoleDefaultLook(avatar);
+    if (!defaultLook && !hasAlternateClothes && !hasAlternateHair) return null;
+    if (!pixellabTurnArt[role]) return null;
     const hairColor = hairColors[parts.colors?.hair];
     const clothColor = outfitColors[avatar.outfitColor || parts.colors?.top || parts.colors?.dress || parts.colors?.outer || parts.colors?.bottom];
     const skinColor = parts.skin === 'skin-3' ? rgb('skin-3') : parts.skin === 'SH-skin' && role !== 'SH' ? rgb('skin-2') : null;
     const hex = channels => '#' + channels.map(c => Math.round(c).toString(16).padStart(2, '0')).join('');
     const skinPalette = skinColor ? {main: hex(skinColor), dark: hex(skinColor.map(c => c * .76))} : null;
-    const key = JSON.stringify([role, parts.colors?.hair, avatar.outfitColor, parts.colors, parts.skin, avatar.hat, avatar.acc]);
+    const key = JSON.stringify([role, parts, avatar.outfitColor, avatar.hat, avatar.acc]);
     if (pixellabTurnSprites.has(key)) return pixellabTurnSprites.get(key);
     const art = pixellabTurnArt[role], masks = pixellabTurnMasks[role];
     const build = facing => {
+      const labels = decodeMask(masks[facing]);
       let canvas = decodeLayer(art[facing]);
+      if (hasAlternateClothes) {
+        canvas = withDirectionalPart(canvas, labels, outfitRole, facing, clothColor, 2, 69, 102);
+      }
+      if (hasAlternateHair) {
+        canvas = withDirectionalPart(canvas, labels, hairRole, facing, hairColor, 1, 15, 77);
+      }
       if (hairColor || clothColor || skinPalette) {
-        const labels = decodeMask(masks[facing]);
-        canvas = tintSideArt(canvas, hairColor, maskData(labels, 1));
-        canvas = tintSideArt(canvas, clothColor, maskData(labels, 2));
+        if (!hasAlternateHair) canvas = tintSideArt(canvas, hairColor, maskData(labels, 1));
+        if (!hasAlternateClothes) canvas = tintSideArt(canvas, clothColor, maskData(labels, 2));
         canvas = tintSideArt(canvas, skinPalette, maskData(labels, 3));
       }
       const out = document.createElement('canvas'); out.width = out.height = 128;
@@ -14377,7 +14408,11 @@
       canvas.getContext('2d').drawImage(source, 0, -dy); return canvas;
     };
     const walk = source => [source, shift(source, 0), shift(source, 3), shift(source, 0), shift(source, 3)];
-    const result = {left: walk(build('left')), right: walk(build('right')), up: build('up')};
+    const result = {up: build('up')};
+    if (defaultLook || hasAlternateClothes || hasAlternateHair) {
+      result.left = walk(build('left'));
+      result.right = walk(build('right'));
+    }
     if (pixellabTurnSprites.size >= 128) pixellabTurnSprites.delete(pixellabTurnSprites.keys().next().value);
     pixellabTurnSprites.set(key, result); return result;
   }
@@ -14579,14 +14614,29 @@
     const hx = side ? handX + side * 3 : handX + 2, hy = handY;
     const pixelGear = pixellabGearArt[acc];
     if (pixelGear) {
+      if (back && acc === 'acc-pixel-camera') {
+        rbox(hx - 7, hy - 8, 14, 10, accColor);
+        box(hx - 5, hy - 6, 8, 6, '#353B43');
+        rect(hx + 4, hy - 5, 2, 2, '#B9B4A6');
+        return;
+      }
       if (!wardrobeCanvases.has(acc)) wardrobeCanvases.set(acc, decodeLayer(pixelGear.pixels));
       const width = Math.round(pixelGear.width * .64), height = Math.round(pixelGear.height * .64);
       ctx.imageSmoothingEnabled = false;
+      ctx.save();
+      ctx.translate(Math.round(hx), hy - height + 4);
+      if (side === 1) ctx.scale(-1, 1);
       ctx.drawImage(wardrobeCanvases.get(acc), 0, 0, pixelGear.width, pixelGear.height,
-        Math.round(hx - width / 2), hy - height + 4, width, height);
+        -Math.floor(width / 2), 0, width, height);
+      ctx.restore();
       return;
     }
-    if (back && ['acc-laptop', 'acc-book'].includes(acc)) return;
+    if (back && (acc === 'acc-laptop' || acc === 'acc-book')) {
+      const width = acc === 'acc-book' ? 7 : 10;
+      box(hx - width / 2, hy - 7, width, 11, accColor);
+      rect(hx - width / 2 + 1, hy - 5, 2, 7, shade(accColor, .72));
+      return;
+    }
     if (acc === 'acc-laptop') {
       if (side) { box(hx - 10, hy - 3, 20, 5, '#5D6670'); rect(hx - 9, hy - 2, 18, 2, accColor); }
       else { box(hx - 6, hy - 9, 20, 14, '#5D6670'); rect(hx - 4, hy - 7, 16, 9, accColor); }
@@ -14676,13 +14726,30 @@
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(sprite, 0, 0);
     const side = facing === 'left' || facing === 'right';
+    const footprint = ctx.getImageData(40, 98, 48, 18).data;
+    let floor = 112;
+    for (let y = 17; y >= 0; y--) {
+      let count = 0;
+      for (let x = 0; x < 48; x++) if (footprint[(y * 48 + x) * 4 + 3] > 128) count++;
+      if (count >= 4) { floor = 99 + y; break; }
+    }
+    const shift = floor - 112;
     const width = side ? 34 : 48;
-    ctx.clearRect(40, 103, 48, 11);
+    let left = 48, right = 0;
+    for (let y = Math.max(0, floor - 106); y < floor - 98; y++) {
+      for (let x = 0; x < 48; x++) {
+        if (footprint[(y * 48 + x) * 4 + 3] <= 128) continue;
+        left = Math.min(x, left); right = Math.max(x, right);
+      }
+    }
+    const center = right > left ? 40 + (left + right) / 2 : 64;
+    ctx.clearRect(40, 103 + shift, 48, 11);
     if (facing === 'right') {
       ctx.translate(128, 0);
       ctx.scale(-1, 1);
     }
-    ctx.drawImage(shoes, 40, 97, 48, 17, (128 - width) / 2, 97, width, 17);
+    const x = (facing === 'right' ? 128 - center : center) - width / 2;
+    ctx.drawImage(shoes, 40, 97, 48, 17, Math.round(x), 97 + shift, width, 17);
     variants.set(key, canvas);
     return canvas;
   }
@@ -14694,7 +14761,7 @@
     let sprite;
     if(facing==='left'||facing==='right'){
       const pose=nativePreview?(walking?((frame%4)+4)%4:-1):streetWalkFrame(ctx,avatar,x,y,frame);
-      sprite=turn?turn[facing][pose+1]:withGear(generatedSide(avatar)[facing][pose+1],avatar,wardrobeRole(avatar.wardrobe,avatar.role),facing);
+      sprite=turn?.[facing]?turn[facing][pose+1]:withGear(generatedSide(avatar)[facing][pose+1],avatar,wardrobeRole(avatar.wardrobe,avatar.role),facing);
     }else if(turn?.[facing])sprite=turn[facing];
     else if(avatar.wardrobe)sprite=wardrobeComposite(avatar.wardrobe,avatar.role);
     else if(avatar.preset || hasShaperLook(avatar)){
@@ -14706,7 +14773,7 @@
       }
       sprite=portraitCanvases.get(role);
     }else sprite=savedSprite(avatar);
-    if(facing!=='left'&&facing!=='right'&&!turn?.[facing])sprite=withGear(sprite,avatar,wardrobeRole(avatar.wardrobe,avatar.role),'down');
+    if(facing!=='left'&&facing!=='right'&&!turn?.[facing])sprite=withGear(sprite,avatar,wardrobeRole(avatar.wardrobe,avatar.role),facing);
     sprite = withSelectedShoes(sprite, avatar, facing);
     if(nativePreview)ctx.drawImage(sprite,x-64*scale,y-112*scale,128*scale,128*scale);
     else ctx.drawImage(sprite,16,16,96,96,x-8*scale,y-(16+((facing==='up'||facing==='down')&&frame?1:0))*scale,16*scale,16*scale);
