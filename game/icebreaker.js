@@ -1,65 +1,95 @@
 // ===== 破冰遊戲模組（Part C 負責：game/icebreaker.js）=====
+// 30 秒「兩真一假」小問答：題目全部由本組真實的角色資料產生，一個人也能玩完；
+// 問答結束後才顯示全組的角色介紹框，按下按鈕才算完成破冰。
 (function () {
-  // 示範資料中其他組員的「兩真一假」預設題庫（每人 3 句，fakeIndex 為假的那句索引）
-  const DEFAULT_TRUTHS_LIE = {
-    s01: { statements: ["我高中當過熱音社社長", "我每天早上都要喝一杯美式咖啡", "我曾經在便利商店打工過三年"], fakeIndex: 2 },
-    s02: { statements: ["我寫程式一定要聽純音樂", "我養了兩隻橘貓", "我不敢吃香菜和苦瓜"], fakeIndex: 1 },
-    s03: { statements: ["我最喜歡半夜突然想到新點子", "我曾經一個人去環島七天", "我對任何海鮮都會過敏"], fakeIndex: 2 },
-    s04: { statements: ["我手機裡有超過五千張美食照", "我會彈烏克麗麗跟吉他", "我從來沒有熬夜趕過報告"], fakeIndex: 2 },
-    s05: { statements: ["我的行事曆永遠排得滿滿的", "我曾經參加過全國程式競賽", "我最討厭按照計畫表做事"], fakeIndex: 2 },
-    s06: { statements: ["我看簡報第一眼會先抓錯字", "我喜歡把所有筆記用顏色分類", "我買東西從來不看評價直接下單"], fakeIndex: 2 },
-    s07: { statements: ["我做決定通常不超過十秒", "我喜歡打籃球跟慢跑", "我每次開會都喜歡慢慢拖到最後"], fakeIndex: 2 },
-    s08: { statements: ["我超喜歡跟陌生人聊天交朋友", "我收藏了十幾家口袋咖啡廳", "我出門旅遊從來不查任何資料"], fakeIndex: 2 },
-    s09: { statements: ["我對有興趣的技術會研究到半夜", "我喜歡組裝機械鍵盤", "我完全不喝任何含咖啡因的飲料"], fakeIndex: 2 },
-    s10: { statements: ["我隨身都會帶一本塗鴉本", "我喜歡逛文創市集", "我最害怕跟大家一起腦力激盪"], fakeIndex: 2 }
-  };
+  const QUIZ_SECONDS = 30;   // 問答總時間
+  const QUESTION_COUNT = 3;  // 題數
+  const NEXT_DELAY = 900;    // 作答後停留多久換下一題（毫秒）
 
-  // 後備題庫（若組員 id 不在上方對照表時使用）
-  const FALLBACK_POOL = [
-    { statements: ["我其實很喜歡吃路邊攤小吃", "我手機鬧鐘每天至少設五個", "我曾經去過南極看企鵝"], fakeIndex: 2 },
-    { statements: ["我做報告前一定要先整理桌面", "我喜歡在雨天聽白噪音做事", "我從來不喝手搖飲料"], fakeIndex: 2 },
-    { statements: ["我小時候學過鋼琴", "我喜歡看推理懸疑小說", "我每天晚上九點準時睡覺"], fakeIndex: 2 }
-  ];
-
-  // 將 3 句話隨機打亂順序，並同步更新假話的位置索引
-  function buildShuffledQuiz(rawQuiz) {
-    const items = rawQuiz.statements.map((text, idx) => ({
-      text,
-      isFake: idx === rawQuiz.fakeIndex
-    }));
-    for (let i = items.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      const temp = items[i];
-      items[i] = items[j];
-      items[j] = temp;
-    }
-    return {
-      statements: items.map(item => item.text),
-      fakeIndex: items.findIndex(item => item.isFake)
-    };
-  }
-
-  // 取得角色名稱與特質描述
+  // 讀取角色資料；找不到時回傳只有代碼的後備物件
   function getRoleInfo(roleCode) {
-    const roles = window.ROLES || {};
-    if (Array.isArray(roles)) {
-      return roles.find(r => r.id === roleCode || r.code === roleCode) || { name: roleCode, desc: "團隊裡不可或缺的夥伴" };
-    }
-    return roles[roleCode] || { name: roleCode, desc: "團隊裡不可或缺的夥伴" };
+    const roles = Array.isArray(window.ROLES) ? window.ROLES : [];
+    return roles.find(r => r.id === roleCode) || { id: roleCode, name: roleCode, short: "", desc: "團隊裡不可或缺的夥伴" };
   }
 
-  // 從題庫抓出該角色的描述句（用於第 2 關猜猜誰是誰）
-  function getRoleClue(roleCode) {
-    const info = getRoleInfo(roleCode);
-    if (info && (info.summary || info.desc || info.strength)) {
-      return info.summary || info.desc || info.strength;
+  // 跳脫畫面文字中的 HTML 特殊字元
+  function esc(text) {
+    return String(text == null ? "" : text).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+  }
+
+  // 洗牌陣列（破冰遊戲允許使用亂數）
+  function shuffle(list) {
+    const arr = list.slice();
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = arr[i];
+      arr[i] = arr[j];
+      arr[j] = tmp;
     }
-    const qs = window.QUESTIONS || [];
-    for (const q of qs) {
-      const opt = (q.options || []).find(o => o.role === roleCode);
-      if (opt) return "在團隊中經常「" + opt.text + "」";
+    return arr;
+  }
+
+  // 從陣列隨機取一個
+  function pick(list) {
+    return list[Math.floor(Math.random() * list.length)];
+  }
+
+  // 組員的主要角色代碼
+  function mainRole(member) {
+    return (member.roles && member.roles[0]) || member.primary_role || "PL";
+  }
+
+  // 組合一題：兩句真話＋一句假話，打亂後記下假話位置
+  function makeQuestion(truths, lie, aboutId) {
+    const items = shuffle(truths.map(text => ({ text, fake: false })).concat([{ text: lie, fake: true }]));
+    return { statements: items.map(i => i.text), fakeIndex: items.findIndex(i => i.fake), aboutId };
+  }
+
+  // 題型 A：關於組員角色的兩真一假（需要至少 3 位組員）
+  function memberRoleQuestion(list) {
+    const picked = shuffle(list).slice(0, 3);
+    const liar = picked[2];
+    const allRoles = (window.ROLES || []).map(r => r.id);
+    const wrongRoles = allRoles.filter(id => !(liar.roles || [mainRole(liar)]).includes(id));
+    if (!wrongRoles.length) return null;
+    const truths = picked.slice(0, 2).map(m => m.name + " 的主要角色是「" + getRoleInfo(mainRole(m)).name + "」");
+    const lie = liar.name + " 的主要角色是「" + getRoleInfo(pick(wrongRoles)).name + "」";
+    return makeQuestion(truths, lie, liar.id);
+  }
+
+  // 題型 B：角色特長的兩真一假（優先用本組有的角色，假話把特長配錯角色）
+  function roleTraitQuestion(list) {
+    const roles = window.ROLES || [];
+    if (roles.length < 4) return null;
+    const teamIds = shuffle(Array.from(new Set(list.map(mainRole))));
+    const otherIds = shuffle(roles.map(r => r.id).filter(id => !teamIds.includes(id)));
+    const ids = teamIds.concat(otherIds).slice(0, 3);
+    const lieIdx = Math.floor(Math.random() * 3);
+    const lieRoleId = ids[lieIdx];
+    const wrongTrait = pick(roles.filter(r => !ids.includes(r.id))).short;
+    const owner = id => list.find(m => mainRole(m) === id);
+    // 同一種句型：有組員就寫「誰是某角色，擅長…」，否則只寫角色
+    const say = (id, trait) => {
+      const who = owner(id);
+      return (who ? who.name + " 是「" + getRoleInfo(id).name + "」，" : "「" + getRoleInfo(id).name + "」") + "擅長" + trait;
+    };
+    const truths = ids.filter((id, i) => i !== lieIdx).map(id => say(id, getRoleInfo(id).short));
+    return makeQuestion(truths, say(lieRoleId, wrongTrait), (owner(lieRoleId) || {}).id || "");
+  }
+
+  // 產生本次的題目：先出組員角色題，不夠就用角色特長題補滿
+  function buildQuestions(list) {
+    const questions = [];
+    if (list.length >= 3) {
+      const q = memberRoleQuestion(list);
+      if (q) questions.push(q);
     }
-    return "擁有獨特專長的組員";
+    let guard = 0;
+    while (questions.length < QUESTION_COUNT && guard++ < 20) {
+      const q = roleTraitQuestion(list);
+      if (q && !questions.some(old => old.statements.join() === q.statements.join())) questions.push(q);
+    }
+    return questions;
   }
 
   // 掛載破冰遊戲到指定容器 el，members 為組員陣列（含 me），完成時呼叫 onDone()
@@ -67,29 +97,23 @@
     const game = window.Game;
     const state = game.get();
     const list = Array.isArray(members) && members.length ? members : [{ id: "me", name: "你", roles: ["PL"] }];
-    const teammates = list.filter(m => m.id !== "me");
 
-    let stage = state.icebreakerDone ? 4 : 1; // 1:自我介紹 2:猜猜誰是誰 3:兩真一假 4:已完成收合
-    let introIndex = 0;
-    let guessIndex = 0;
-    let guessFeedback = "";
+    let stage = state.icebreakerDone ? "done" : "ready"; // ready → quiz → roles → done
+    let questions = [];
+    let qIndex = 0;
+    let score = 0;
+    let answered = -1;      // 這題按了哪個選項，-1 表示還沒作答
+    let deadline = 0;
+    let timerId = null;
+    let nextId = null;
     let jumpMemberId = "";
     let jumpUntil = 0;
-    let myTruths = ["", "", ""];
-    let myFakeIdx = 2;
-    let lieStep = "input"; // "input" | "guess_teammate"
-    let teammateFeedback = "";
     let frameId = null;
-
-    // 每次出題都隨機打亂組員的兩真一假順序
-    const sampleMate = teammates[0] || list[0];
-    const rawSampleData = DEFAULT_TRUTHS_LIE[sampleMate.id] || FALLBACK_POOL[0];
-    let sampleData = buildShuffledQuiz(rawSampleData);
 
     el.innerHTML = [
       '<article class="card icebreaker-box" style="background:#F6E7C1;border:2px solid #3B2615;color:#3B2615;padding:12px;margin-bottom:12px;">',
       '  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">',
-      '    <strong style="font-size:16px;">🔥 團隊破冰挑戰</strong>',
+      '    <strong style="font-size:16px;">🔥 30 秒破冰問答</strong>',
       '    <span id="ib-badge" style="font-size:12px;background:#E3CC97;padding:2px 6px;border:1px solid #3B2615;"></span>',
       '  </div>',
       '  <canvas id="ib-canvas" width="288" height="84" style="width:100%;image-rendering:pixelated;border:2px solid #3B2615;background:#8CC56B;display:block;margin-bottom:8px;"></canvas>',
@@ -103,206 +127,198 @@
     ctx.imageSmoothingEnabled = false;
     const body = el.querySelector("#ib-body");
 
-    // 繪製舞台與小人動畫
+    // 取得組員小人造型
+    function avatarOf(id) {
+      return window.memberAvatar ? window.memberAvatar(id) : state.avatar;
+    }
+
+    // 繪製舞台：全員排排站，答對時相關組員跳起來；問答中上方顯示倒數條
     function drawStage() {
       const now = Date.now();
       ctx.fillStyle = "#8CC56B";
       ctx.fillRect(0, 0, 288, 84);
-      // 木頭舞台
       ctx.fillStyle = "#6B3F24";
       ctx.fillRect(24, 54, 240, 22);
       ctx.fillStyle = "#A0643C";
       ctx.fillRect(26, 56, 236, 18);
 
-      const walkFrame = Math.floor(now / 150) % 2;
-
-      if (stage === 1) {
-        // 第 1 關：目前輪到的組員站在舞台中央
-        const active = list[introIndex] || list[0];
-        const avatarFn = window.memberAvatar ? window.memberAvatar(active.id) : state.avatar;
-        window.drawAvatar(ctx, avatarFn, 144, 62, 2.5, walkFrame, "down");
-      } else {
-        // 第 2、3 關：全員排排站，答對時對應小人跳起來
-        list.forEach((m, idx) => {
-          const x = Math.round(48 + (idx + 0.5) * (192 / list.length));
-          const isJumping = m.id === jumpMemberId && now < jumpUntil;
-          const jumpY = isJumping ? Math.round(Math.sin(((jumpUntil - now) / 500) * Math.PI) * 14) : 0;
-          const avatarObj = window.memberAvatar ? window.memberAvatar(m.id) : state.avatar;
-          window.drawAvatar(ctx, avatarObj, x, 62 - jumpY, 2, isJumping ? 1 : 0, "down");
-        });
+      if (stage === "quiz") {
+        const left = Math.max(0, deadline - now) / (QUIZ_SECONDS * 1000);
+        ctx.fillStyle = "#3B2615";
+        ctx.fillRect(8, 6, 272, 8);
+        ctx.fillStyle = left > 0.33 ? "#F2C94C" : "#E05A47";
+        ctx.fillRect(10, 8, Math.round(268 * left), 4);
       }
+
+      list.forEach((m, idx) => {
+        const x = Math.round(48 + (idx + 0.5) * (192 / list.length));
+        const isJumping = (m.id === jumpMemberId || jumpMemberId === "*") && now < jumpUntil;
+        const jumpY = isJumping ? Math.round(Math.sin(((jumpUntil - now) / 500) * Math.PI) * 14) : 0;
+        window.drawAvatar(ctx, avatarOf(m.id), x, 62 - jumpY, 2, isJumping ? 1 : 0, "down");
+      });
       frameId = requestAnimationFrame(drawStage);
     }
 
-    // 渲染各關卡互動介面
+    // 讓某位組員（或 "*" 全員）跳一下
+    function jump(id) {
+      jumpMemberId = id;
+      jumpUntil = Date.now() + 500;
+    }
+
+    // 停止倒數與換題計時器
+    function stopTimers() {
+      if (timerId) clearInterval(timerId);
+      if (nextId) clearTimeout(nextId);
+      timerId = null;
+      nextId = null;
+    }
+
+    // 開始 30 秒問答
+    function startQuiz() {
+      stopTimers();
+      questions = buildQuestions(list);
+      qIndex = 0;
+      score = 0;
+      answered = -1;
+      deadline = Date.now() + QUIZ_SECONDS * 1000;
+      stage = "quiz";
+      timerId = setInterval(() => {
+        const sec = el.querySelector("#ib-sec");
+        const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+        if (sec) sec.textContent = left;
+        if (left <= 0) finishQuiz();
+      }, 250);
+      render();
+    }
+
+    // 問答結束（答完或時間到），進入角色介紹框
+    function finishQuiz() {
+      stopTimers();
+      stage = "roles";
+      jump("*");
+      render();
+    }
+
+    // 處理作答：答對加分，不論對錯都顯示答案後換下一題
+    function answer(idx) {
+      if (answered >= 0 || stage !== "quiz") return;
+      const q = questions[qIndex];
+      answered = idx;
+      if (idx === q.fakeIndex) {
+        score++;
+        jump(q.aboutId || "*");
+      }
+      render();
+      nextId = setTimeout(() => {
+        nextId = null;
+        if (qIndex + 1 < questions.length) {
+          qIndex++;
+          answered = -1;
+          render();
+        } else {
+          finishQuiz();
+        }
+      }, NEXT_DELAY);
+    }
+
+    // 完成破冰：保存紀錄、發金幣並通知整合層
+    function complete() {
+      state.icebreakerDone = true;
+      game.save();
+      game.reward("icebreakerDone", null, true);
+      stage = "done";
+      render();
+      if (typeof onDone === "function") onDone();
+    }
+
+    // 角色介紹框：列出每位組員的小人、角色與擅長的事
+    function rolesHtml() {
+      return list.map(m => {
+        const r = getRoleInfo(mainRole(m));
+        const subs = (m.roles || []).slice(1).map(c => getRoleInfo(c).name).join("、");
+        return [
+          '<div style="display:flex;gap:8px;align-items:flex-start;background:#E3CC97;border:1px solid #3B2615;padding:6px;">',
+          '  <canvas class="ib-face" data-id="' + esc(m.id) + '" width="32" height="32" style="width:40px;height:40px;image-rendering:pixelated;flex:none;background:#F6E7C1;border:1px solid #3B2615;"></canvas>',
+          '  <div style="font-size:13px;line-height:1.45;">',
+          '    <strong>' + esc(m.name) + (m.id === "me" ? "（你）" : "") + '</strong>：' + esc(r.name) + (subs ? '<span style="font-size:12px;">（次要：' + esc(subs) + '）</span>' : ''),
+          '    <div>' + esc(r.desc) + '</div>',
+          '  </div>',
+          '</div>'
+        ].join("");
+      }).join("");
+    }
+
+    // 在角色介紹框中畫出每位組員的小人頭像
+    function drawFaces() {
+      body.querySelectorAll(".ib-face").forEach(c => {
+        const fctx = c.getContext("2d");
+        fctx.imageSmoothingEnabled = false;
+        window.drawAvatar(fctx, avatarOf(c.dataset.id), 16, 32, 2, 0, "down");
+      });
+    }
+
+    // 依目前階段渲染互動介面
     function render() {
-      if (stage === 4) {
+      if (stage === "done") {
         badge.textContent = "已完成";
         canvas.style.display = "none";
         body.innerHTML = [
-          '<div style="display:flex;justify-content:space-between;align-items:center;">',
-          '  <span style="font-size:13px;">✅ 破冰任務已完成！大家已經認識彼此囉。</span>',
-          '  <button type="button" id="ib-replay" class="btn-secondary" style="font-size:12px;">重玩破冰</button>',
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">',
+          '  <span style="font-size:13px;">✅ 破冰完成！大家的角色都認識了。</span>',
+          '  <button type="button" id="ib-replay" class="btn-secondary" style="font-size:12px;">再玩一次</button>',
           '</div>'
         ].join("");
-        body.querySelector("#ib-replay").onclick = () => {
-          stage = 1;
-          introIndex = 0;
-          guessIndex = 0;
-          guessFeedback = "";
-          lieStep = "input";
-          teammateFeedback = "";
-          // 重玩時重新隨機洗牌兩真一假順序
-          sampleData = buildShuffledQuiz(rawSampleData);
-          canvas.style.display = "block";
-          render();
-        };
+        body.querySelector("#ib-replay").onclick = startQuiz;
         return;
       }
 
       canvas.style.display = "block";
 
-      // 【關卡 1：自我介紹】
-      if (stage === 1) {
-        badge.textContent = "第 1/3 關：輪流自我介紹";
-        const cur = list[introIndex];
-        const roleCodes = cur.roles || ["PL"];
-        const roleLabels = roleCodes.map(c => getRoleInfo(c).name).join(" / ");
-        const clue = getRoleClue(roleCodes[0]);
+      if (stage === "ready") {
+        badge.textContent = "約 30 秒";
         body.innerHTML = [
-          '<p style="margin:0 0 6px;font-weight:bold;">🎤 現在上台的是：' + cur.name + '（' + (introIndex + 1) + '/' + list.length + '）</p>',
-          '<div style="background:#E3CC97;border:1px solid #3B2615;padding:8px;margin-bottom:8px;font-size:13px;">',
-          '  <div>角色卡：<strong>' + roleLabels + '</strong></div>',
-          '  <div style="margin-top:4px;">強項特色：' + clue + '</div>',
-          '</div>',
-          '<button type="button" id="ib-next-intro" class="btn-primary" style="width:100%;">',
-          introIndex < list.length - 1 ? "下一位組員上台 ▶" : "自我介紹完成，進入第 2 關 ▶",
-          '</button>'
+          '<p style="margin:0 0 6px;font-size:13px;">每題有三句關於本組角色的話，<strong>兩句是真的、一句是假的</strong>，30 秒內找出 ' + QUESTION_COUNT + ' 句假話！</p>',
+          '<p style="margin:0 0 8px;font-size:12px;">題目來自大家的測驗結果，玩完會看到全組的角色介紹。</p>',
+          '<button type="button" id="ib-start" class="btn-primary" style="width:100%;">開始問答 ▶</button>'
         ].join("");
-        body.querySelector("#ib-next-intro").onclick = () => {
-          if (introIndex < list.length - 1) {
-            introIndex++;
-          } else {
-            stage = 2;
-            guessIndex = 0;
-            guessFeedback = "";
-          }
-          render();
-        };
+        body.querySelector("#ib-start").onclick = startQuiz;
         return;
       }
 
-      // 【關卡 2：猜猜誰是誰】
-      if (stage === 2) {
-        badge.textContent = "第 2/3 關：猜猜誰是誰";
-        const quizPool = teammates.length ? teammates : list;
-        const target = quizPool[guessIndex % quizPool.length];
-        const clue = getRoleClue((target.roles || ["PL"])[0]);
-
-        const btnsHtml = list.map(m =>
-          '<button type="button" class="btn-secondary ib-guess-btn" data-id="' + m.id + '" style="margin:2px;">' + m.name + '</button>'
-        ).join("");
-
+      if (stage === "quiz") {
+        const q = questions[qIndex];
+        const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+        badge.innerHTML = "第 " + (qIndex + 1) + "/" + questions.length + " 題 ・ 剩 <span id=\"ib-sec\">" + left + "</span> 秒";
+        const optsHtml = q.statements.map((stmt, idx) => {
+          let mark = "";
+          if (answered >= 0 && idx === q.fakeIndex) mark = " ✗ 假話";
+          else if (answered === idx) mark = " （這句是真的）";
+          return '<button type="button" class="btn-secondary ib-opt" data-idx="' + idx + '"' + (answered >= 0 ? " disabled" : "") +
+            ' style="display:block;width:100%;text-align:left;margin-bottom:4px;padding:6px;' + (answered >= 0 && idx === q.fakeIndex ? "font-weight:bold;" : "") + '">' +
+            (idx + 1) + ". " + esc(stmt) + mark + "</button>";
+        }).join("");
+        let feedback = "";
+        if (answered >= 0) feedback = answered === q.fakeIndex ? "🎉 答對了！" : "🤔 差一點，粗體那句才是假的";
         body.innerHTML = [
-          '<p style="margin:0 0 6px;font-size:13px;">題目 ' + (guessIndex + 1) + '/' + Math.min(2, quizPool.length) + '：哪位組員的特質是「<strong>' + clue + '</strong>」？</p>',
-          '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px;">' + btnsHtml + '</div>',
-          guessFeedback ? '<p style="margin:4px 0 0;font-size:13px;font-weight:bold;">' + guessFeedback + '</p>' : ''
+          '<p style="margin:0 0 6px;font-size:13px;">哪一句是<strong>假的</strong>？</p>',
+          optsHtml,
+          '<p style="margin:4px 0 0;font-size:13px;font-weight:bold;min-height:18px;">' + feedback + '</p>'
         ].join("");
-
-        body.querySelectorAll(".ib-guess-btn").forEach(btn => {
-          btn.onclick = () => {
-            if (btn.dataset.id === target.id) {
-              jumpMemberId = target.id;
-              jumpUntil = Date.now() + 500;
-              guessFeedback = "🎉 答對了！就是 " + target.name + "！";
-              render();
-              setTimeout(() => {
-                if (guessIndex + 1 < Math.min(2, quizPool.length)) {
-                  guessIndex++;
-                  guessFeedback = "";
-                } else {
-                  stage = 3;
-                }
-                render();
-              }, 700);
-            } else {
-              guessFeedback = "❌ 不太對喔，再猜猜看！";
-              render();
-            }
-          };
+        body.querySelectorAll(".ib-opt").forEach(btn => {
+          btn.onclick = () => answer(Number(btn.dataset.idx));
         });
         return;
       }
 
-      // 【關卡 3：兩真一假】
-      if (stage === 3) {
-        badge.textContent = "第 3/3 關：兩真一假";
-        if (lieStep === "input") {
-          body.innerHTML = [
-            '<p style="margin:0 0 6px;font-size:13px;">先寫下關於你的 <strong>2 句真話＋1 句假話</strong>，並勾選哪一句是假的：</p>',
-            [0, 1, 2].map(i => (
-              '<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">' +
-              '  <input type="radio" name="ib-fake" value="' + i + '" ' + (myFakeIdx === i ? "checked" : "") + ' aria-label="第' + (i + 1) + '句為假">' +
-              '  <input type="text" class="ib-stmt" data-idx="' + i + '" value="' + myTruths[i].replace(/"/g, "&quot;") + '" placeholder="輸入第 ' + (i + 1) + ' 句關於自己的話..." style="flex:1;padding:4px;">' +
-              '</div>'
-            )).join(""),
-            '<p id="ib-lie-err" style="color:#E05A47;font-size:12px;margin:2px 0;"></p>',
-            '<button type="button" id="ib-submit-lie" class="btn-primary" style="width:100%;margin-top:4px;">送出並猜組員的假話 ▶</button>'
-          ].join("");
-
-          body.querySelectorAll('input[name="ib-fake"]').forEach(r => {
-            r.onchange = () => { myFakeIdx = Number(r.value); };
-          });
-          body.querySelectorAll(".ib-stmt").forEach(inp => {
-            inp.oninput = () => { myTruths[Number(inp.dataset.idx)] = inp.value; };
-          });
-          body.querySelector("#ib-submit-lie").onclick = () => {
-            if (myTruths.some(t => !t.trim())) {
-              body.querySelector("#ib-lie-err").textContent = "請把三句話都填寫完整喔！";
-              return;
-            }
-            // 進入猜組員假話前，再次確保選項已隨機打亂
-            sampleData = buildShuffledQuiz(rawSampleData);
-            lieStep = "guess_teammate";
-            render();
-          };
-        } else {
-          // 猜組員的兩真一假
-          const optsHtml = sampleData.statements.map((stmt, idx) => (
-            '<button type="button" class="btn-secondary ib-mate-opt" data-idx="' + idx + '" style="display:block;width:100%;text-align:left;margin-bottom:4px;padding:6px;">' +
-            (idx + 1) + '. ' + stmt +
-            '</button>'
-          )).join("");
-
-          body.innerHTML = [
-            '<p style="margin:0 0 6px;font-size:13px;">換你猜猜看！<strong>' + sampleMate.name + '</strong> 說了這三句話，哪一句是「假的」？</p>',
-            optsHtml,
-            teammateFeedback ? '<p style="margin:4px 0 0;font-size:13px;font-weight:bold;">' + teammateFeedback + '</p>' : ''
-          ].join("");
-
-          body.querySelectorAll(".ib-mate-opt").forEach(btn => {
-            btn.onclick = () => {
-              const picked = Number(btn.dataset.idx);
-              if (picked === sampleData.fakeIndex) {
-                jumpMemberId = sampleMate.id;
-                jumpUntil = Date.now() + 500;
-                teammateFeedback = "🎊 猜對了！破冰挑戰全部完成！";
-                render();
-                setTimeout(() => {
-                  state.icebreakerDone = true;
-                  game.save();
-                  game.reward("icebreakerDone", null, true);
-                  stage = 4;
-                  render();
-                  if (typeof onDone === "function") onDone();
-                }, 800);
-              } else {
-                teammateFeedback = "🤔 這句是真的喔，再猜另一句！";
-                render();
-              }
-            };
-          });
-        }
+      if (stage === "roles") {
+        badge.textContent = "答對 " + score + "/" + questions.length;
+        body.innerHTML = [
+          '<p style="margin:0 0 6px;font-size:13px;font-weight:bold;">👥 本組角色介紹：分工時依照每個人擅長的事認領任務</p>',
+          '<div style="display:grid;gap:4px;margin-bottom:8px;">' + rolesHtml() + '</div>',
+          '<button type="button" id="ib-finish" class="btn-primary" style="width:100%;">認識大家了，開始分工 ▶</button>'
+        ].join("");
+        drawFaces();
+        body.querySelector("#ib-finish").onclick = complete;
       }
     }
 
@@ -310,6 +326,7 @@
     frameId = requestAnimationFrame(drawStage);
 
     return function cleanup() {
+      stopTimers();
       if (frameId) cancelAnimationFrame(frameId);
     };
   }
