@@ -937,13 +937,15 @@ async function readyForGrouping() {
   await refreshClass();
   render();
 }
+// 使用假同學補滿時，允許一位已準備學生進行 demo 分組。
+function minEarlyReady(classroom) { return classroom.demo_fill ? 1 : 2; }
 // 搶到班級狀態的人才可補假同學、分組及寫回結果。
 async function startGrouping(early) {
   const classroom = await Store.get('classes',flow.classroom.id);
   if (!classroom || classroom.status !== 'collecting') return;
   if (early && classroom.teacher_id !== flow.user.id) throw new Error('只有老師能提前開始分組');
   const ready = (await Store.list('class_members',{class_id:classroom.id})).filter(member => member.ready);
-  if (early && ready.length < 2) throw new Error('至少需要 2 位已準備的學生才能分組');
+  if (early && ready.length < minEarlyReady(classroom)) throw new Error(`至少需要 ${minEarlyReady(classroom)} 位已準備的學生才能分組`);
   if (!early && ready.length < classroom.class_size) return;
   if (!await Store.updateIf('classes',classroom.id,{status:'collecting'},{status:'grouping'})) return;
   const insertedGroups = [], insertedFakes = [], assigned = [];
@@ -1024,7 +1026,7 @@ function renderEntry() {
     else if (classroom.status === 'grouped') html+='<p>老師提前開始分組時，你尚未準備，本次未編入組別。</p>';
     if (isTeacher()) {
       html+=`<h2>已加入的學生</h2>${flow.roster.length ? flow.roster.map(member => `<p>${esc(memberName(member))}：${member.ready ? '已準備' : '尚未準備'}</p>`).join('') : '<p>尚無學生加入</p>'}`;
-      if (classroom.status === 'collecting') html+=button('提前開始分組','early')+(count<2 ? '<p>至少需要 2 位已準備的學生才能分組</p>' : '');
+      if (classroom.status === 'collecting') html+=button('提前開始分組','early')+(count<minEarlyReady(classroom) ? `<p>至少需要 ${minEarlyReady(classroom)} 位已準備的學生才能分組</p>` : '');
     }
     html+='</article>';
   }
