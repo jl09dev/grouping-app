@@ -1,0 +1,28 @@
+{
+  "note": "小鎮像素素材清單。規格見同資料夾 README.md。scale=2 代表圖片 2px = 世界 1 單位；anchor 是圖片中『站在地上』的那一點（相對圖片左上角，單位是圖片像素）。檔案還沒放進來時，程式應退回原本的色塊畫法。",
+  "scale": 2,
+  "tileSize": 32,
+  "tiles": {
+    "grass_1":       { "file": "tile_grass_1.png",       "w": 32, "h": 32 },
+    "grass_2":       { "file": "tile_grass_2.png",       "w": 32, "h": 32 },
+    "grass_flower":  { "file": "tile_grass_flower.png",  "w": 32, "h": 32 },
+    "path":          { "file": "tile_path.png",          "w": 32, "h": 32 },
+    "path_edge_top": { "file": "tile_path_edge_top.png", "w": 32, "h": 32 },
+    "path_edge_bottom": { "file": "tile_path_edge_bottom.png", "w": 32, "h": 32 }
+  },
+  "objects": {
+    "notice_board":   { "file": "obj_notice_board.png",   "w": 64,  "h": 64,  "anchor": [32, 62] },
+    "house_submit":   { "file": "obj_house_submit.png",   "w": 160, "h": 144, "anchor": [80, 140] },
+    "house_wardrobe": { "file": "obj_house_wardrobe.png", "w": 160, "h": 144, "anchor": [80, 140] },
+    "arcade":         { "file": "obj_arcade.png",         "w": 48,  "h": 64,  "anchor": [24, 62] },
+    "tree":           { "file": "obj_tree.png",           "w": 64,  "h": 80,  "anchor": [32, 76] },
+    "bush":           { "file": "obj_bush.png",           "w": 48,  "h": 32,  "anchor": [24, 30] },
+    "gate":           { "file": "obj_gate.png",           "w": 48,  "h": 48,  "anchor": [24, 46] },
+    "pond":           { "file": "obj_pond.png",           "w": 128, "h": 48,  "anchor": [64, 44] },
+    "fence":          { "file": "obj_fence.png",          "w": 32,  "h": 32,  "anchor": [16, 30] },
+    "lamp":           { "file": "obj_lamp.png",           "w": 32,  "h": 64,  "anchor": [16, 62] },
+    "flowers":        { "file": "obj_flowers.png",        "w": 32,  "h": 32,  "anchor": [16, 28] },
+    "name_plate":     { "file": "ui_name_plate.png",      "w": 96,  "h": 24,  "anchor": [48, 24] },
+    "pet_snack":      { "file": "icon_pet_snack.png",     "w": 32,  "h": 32,  "anchor": [16, 16] }
+  }
+}
