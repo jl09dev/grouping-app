@@ -142,7 +142,10 @@ create policy "profiles 修改自己" on public.profiles for update to authentic
 
 -- 班級：登入的人都能用代碼查詢；自己當老師才能建立；班上的人和老師能修改狀態
 create policy "classes 讀取" on public.classes for select to authenticated using (true);
-create policy "classes 建立" on public.classes for insert to authenticated with check (teacher_id = auth.uid()::text);
+-- 測試用課程代碼（config.js 的 TEST_CLASS_CODE）：可以建立「假老師」是自己的測試班
+create policy "classes 建立" on public.classes for insert to authenticated with check (
+  teacher_id = auth.uid()::text or teacher_id = 'fake-teacher-' || auth.uid()::text
+);
 create policy "classes 修改" on public.classes for update to authenticated using (id in (select public.my_class_ids()));
 
 -- 班級成員：只看得到自己班；可以加入自己，或替自己班加入假同學；同班可以修改（分組時要寫入大家的組別）

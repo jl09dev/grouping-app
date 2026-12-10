@@ -905,6 +905,8 @@ async function createClass() {
 // 以班級代碼加入，重複加入同班時沿用原本的成員資料。
 async function joinClass() {
   const code = document.querySelector('#class-code').value.trim().toUpperCase();
+  const testCode = String(window.CONFIG.TEST_CLASS_CODE || '').trim().toUpperCase();
+  if (testCode && code === testCode) { await joinTestClass(testCode); return; }
   const [classroom] = await Store.list('classes',{code});
   if (!classroom) throw new Error('找不到這個班級');
   if (classroom.status === 'grouped') throw new Error('這個班級已經分組完成');
@@ -925,6 +927,24 @@ async function joinClass() {
   const latest = await Store.get('classes',classroom.id);
   if (latest.status !== 'collecting') throw new Error(latest.status === 'grouped' ? '這個班級已經分組完成' : '這個班級正在分組');
   await openClass(latest);
+}
+// 測試代碼：建立只屬於自己的測試班（假老師、已準備的假同學），一個人做完測驗就會自動分組。
+async function joinTestClass(testCode) {
+  const classSize = 8, alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const suffix = Array.from(crypto.getRandomValues(new Uint8Array(6)), value => alphabet[value % alphabet.length]).join('');
+  const code = testCode+'-'+suffix;
+  const classroom = await Store.insert('classes',{id:'class-'+code,code,name:'測試班級',teacher_id:'fake-teacher-'+flow.user.id,
+    class_size:classSize,group_count:2,status:'collecting',demo_fill:true});
+  // 先加入自己，假同學才能寫進這個班（Supabase 權限依班級成員判斷）。
+  await Store.insert('class_members',{id:classroom.id+':'+flow.user.id,class_id:classroom.id,user_id:flow.user.id,
+    answers:[],roles:[],primary_role:null,ready:false,group_id:null,avatar:{...window.DEFAULT_AVATAR},coins:0});
+  for (let index=0; index<classSize-1; index++) {
+    const student = students[index % students.length];
+    await Store.insert('class_members',{class_id:classroom.id,user_id:`fake-${classroom.id}-${index}`,
+      answers:[],roles:[...student.roles],primary_role:student.roles[0],ready:true,group_id:null,
+      avatar:{...window.DEFAULT_AVATAR},coins:0});
+  }
+  await openClass(classroom);
 }
 // 送出測驗結果，交由所有畫面的訂閱檢查是否到齊。
 async function readyForGrouping() {
