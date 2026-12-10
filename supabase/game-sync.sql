@@ -8,10 +8,41 @@ language sql immutable set search_path = public as $$
     {"id":"skin-1","slot":"skin","price":0},{"id":"skin-2","slot":"skin","price":0},{"id":"skin-3","slot":"skin","price":0},
     {"id":"hair-short","slot":"hair","price":0},{"id":"hair-long","slot":"hair","price":0},
     {"id":"hair-bun","slot":"hair","price":30},{"id":"hair-spiky","slot":"hair","price":30},
+    {"id":"hair-imp-navy-casual","slot":"hair","price":0},
+    {"id":"hair-sh-pixel-look","slot":"hair","price":0},
+    {"id":"hair-imp-pixel-look","slot":"hair","price":0},
+    {"id":"hair-cf-pixel-look","slot":"hair","price":0},
+    {"id":"hair-pl-pixel-look","slot":"hair","price":0},
+    {"id":"hair-me-pixel-look","slot":"hair","price":0},
+    {"id":"hair-sp-pixel-look","slot":"hair","price":0},
+    {"id":"hair-co-pixel-look","slot":"hair","price":0},
+    {"id":"hair-tw-pixel-look","slot":"hair","price":0},
+    {"id":"hair-ri-pixel-look","slot":"hair","price":0},
     {"id":"outfit-tee","slot":"outfit","price":0},{"id":"outfit-hoodie","slot":"outfit","price":0},
     {"id":"outfit-suit","slot":"outfit","price":60},{"id":"outfit-lab","slot":"outfit","price":60},
+    {"id":"outfit-imp-navy-casual","slot":"outfit","price":0},
+    {"id":"outfit-sh-pixel-look","slot":"outfit","price":0},
+    {"id":"outfit-imp-pixel-look","slot":"outfit","price":0},
+    {"id":"outfit-cf-pixel-look","slot":"outfit","price":0},
+    {"id":"outfit-pl-pixel-look","slot":"outfit","price":0},
+    {"id":"outfit-me-pixel-look","slot":"outfit","price":0},
+    {"id":"outfit-sp-pixel-look","slot":"outfit","price":0},
+    {"id":"outfit-co-pixel-look","slot":"outfit","price":0},
+    {"id":"outfit-tw-pixel-look","slot":"outfit","price":0},
+    {"id":"outfit-ri-pixel-look","slot":"outfit","price":0},
+    {"id":"shoes-default","slot":"shoes","price":0},
+    {"id":"SH-shoes","slot":"shoes","price":0},
+    {"id":"IMP-shoes","slot":"shoes","price":0},
+    {"id":"PL-shoes","slot":"shoes","price":0},
+    {"id":"CO-shoes","slot":"shoes","price":0},
+    {"id":"TW-shoes","slot":"shoes","price":0},
     {"id":"hat-none","slot":"hat","price":0},{"id":"hat-cap","slot":"hat","price":20},{"id":"hat-crown","slot":"hat","price":120},{"id":"hat-grad","slot":"hat","price":80},
+    {"id":"hat-beanie","slot":"hat","price":30},{"id":"hat-beret","slot":"hat","price":40},{"id":"hat-straw","slot":"hat","price":40},{"id":"hat-flower","slot":"hat","price":50},{"id":"hat-bunny","slot":"hat","price":60},{"id":"hat-witch","slot":"hat","price":100},
     {"id":"acc-none","slot":"acc","price":0},{"id":"acc-glasses","slot":"acc","price":20},{"id":"acc-laptop","slot":"acc","price":50},{"id":"acc-coffee","slot":"acc","price":15},
+    {"id":"acc-boba","slot":"acc","price":20},{"id":"acc-book","slot":"acc","price":25},{"id":"acc-sunglasses","slot":"acc","price":30},{"id":"acc-balloon","slot":"acc","price":35},{"id":"acc-wand","slot":"acc","price":70},
+    {"id":"acc-pixel-camera","slot":"acc","price":0},
+    {"id":"acc-pixel-thermos","slot":"acc","price":0},
+    {"id":"acc-pixel-plant","slot":"acc","price":0},
     {"id":"pet-none","slot":"pet","price":0},{"id":"pet-ribbon","slot":"pet","price":30},{"id":"pet-cap","slot":"pet","price":40},{"id":"pet-scarf","slot":"pet","price":40}
   ]'::jsonb) where value->>'id' = p_id
 $$;
@@ -73,8 +104,8 @@ begin
   perform pg_advisory_xact_lock(hashtextextended(uid,0));
   select primary_role into primary_role_id from class_members where id=p_member and user_id=uid;
   if not found then raise exception '找不到自己的班級資料'; end if;
-  foreach slot in array array['skin','hair','outfit','hat','acc'] loop
-    item := ga_item(p_avatar->>slot);
+  foreach slot in array array['skin','hair','outfit','hat','acc','shoes'] loop
+    item := ga_item(case when slot = 'shoes' then coalesce(p_avatar->>slot, 'shoes-default') else p_avatar->>slot end);
     if item is null or item->>'slot'<>slot then raise exception '無效的穿搭部位'; end if;
     if (item->>'price')::int>0 and not exists(select 1 from owned_items where user_id=uid and item_id=item->>'id') then
       raise exception '尚未擁有這個部件';
@@ -83,7 +114,7 @@ begin
   if coalesce(p_avatar->>'hairColor','') not in ('black','brown','blonde','pink','blue','silver')
     or coalesce(p_avatar->>'outfitColor','') not in ('sky','lemon','mint','peach','lilac','cream') then raise exception '無效的穿搭顏色'; end if;
   select jsonb_object_agg(key,value) into saved from jsonb_each(p_avatar)
-    where key in ('skin','hair','outfit','hat','acc','hairColor','outfitColor');
+    where key in ('skin','hair','outfit','hat','acc','hairColor','outfitColor','shoes');
   saved := saved || jsonb_build_object('role',primary_role_id,'saved',true);
   update class_members set avatar=saved where id=p_member and user_id=uid;
   return saved;
