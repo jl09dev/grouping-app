@@ -1,6 +1,13 @@
 (function () {
+  // 素材代號（之後換成手繪素材時，在 game/tiles.js 實作同名代號即可，沒有實作的代號沿用下方色塊畫法）：
+  // TILES.draw(ctx, 'grass' | 'path' | 'path-edge', x, y, 1)：x, y 是 16×16 格子的左上角。
+  // TILES.drawObject(ctx, 代號, x, y, 1, frame)：x, y 是物件底部中央；畫好回傳 true。
+  //   'board-task' 任務告示牌、'house-submit' 繳交處、'house-wardrobe' 換裝屋、'arcade' 遊戲機、
+  //   'tree' 樹、'bush' 草叢、'pond' 池塘、'rocks' 石頭、'gate' 路段拱門、'flowerbed' 花圃。
+  // 座標單位都是世界像素：整個地圖高 180、每個路段寬 320；畫面會依螢幕大小整數倍放大。
   const zones = window.STAGES;
   const W = 320, H = 180, ground = 120, zoneWidth = 320;
+  const avatarScale = 1.75, avatarHeight = 16*avatarScale;
   const palette = {
     grass:'#8CC56B', shade:'#5E9E4B', leaf:'#3F7A3A', path:'#E8D7A8', edge:'#CDB67E',
     wood:'#A0643C', dark:'#6B3F24', roof:'#C9503A', roofDark:'#8E3324', stone:'#B8B2A7',
@@ -13,10 +20,11 @@
     const game = window.Game;
     el.innerHTML = [
       '<div class="street-frame"><canvas class="street-world" width="320" height="180" tabindex="0" aria-label="分組小鎮街道"></canvas>',
-      '<div class="street-hud"><div class="hud-player"><canvas width="24" height="24" aria-hidden="true"></canvas><div><strong data-player></strong><small>HP <progress aria-label="本週體力" class="hp" max="100"></progress></small><small>SP <progress aria-label="團隊士氣" class="sp" max="100"></progress></small></div></div>',
+      '<div class="street-hud"><div class="hud-player"><canvas width="24" height="24" aria-hidden="true"></canvas><div><strong data-player></strong></div></div>',
       '<div class="hud-chapter"><span><i class="coin" aria-hidden="true"></i> <strong data-coins></strong></span><span data-chapter></span></div></div>',
       '<div class="street-message pixel-panel" hidden><canvas width="16" height="16" aria-hidden="true"></canvas><div><strong data-speaker></strong><div data-line></div></div></div>',
-      '<div class="street-toolbar"><div class="inventory" aria-label="道具欄"></div><button class="btn-ghost" data-street="summary">全組分工</button><button class="btn-ghost" data-street="help">求助</button></div>',
+      '<div class="street-toolbar"><div class="inventory" aria-label="道具欄"></div><div class="street-tool-buttons"><button type="button" class="btn-secondary" data-street="summary">全組分工</button><button type="button" class="btn-secondary" data-street="help">求助</button></div></div>',
+      '<p class="street-keys" aria-hidden="true"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 或方向鍵移動・<kbd>空白鍵</kbd> 互動</p>',
       '<div class="street-controls"><div class="dpad" aria-label="方向鍵">',
       '<button class="btn-secondary" data-dir="up" aria-label="向上">▲</button><button class="btn-secondary" data-dir="left" aria-label="向左">◀</button>',
       '<button class="btn-secondary" data-dir="down" aria-label="向下">▼</button><button class="btn-secondary" data-dir="right" aria-label="向右">▶</button></div>',
@@ -25,23 +33,32 @@
     ].join('');
     const frame = el.querySelector('.street-frame');
     const canvas = el.querySelector('.street-world'), output = canvas.getContext('2d');
-    const scene = document.createElement('canvas');
-    scene.width = W;
-    scene.height = H;
-    const ctx = scene.getContext('2d');
-    ctx.imageSmoothingEnabled = false;
-    let scale=1, offsetX=0, offsetY=0;
-    // 在視窗中置中放大畫面，多出的區域由畫布填上草地。
+    const ctx = output;
+    // scale：一個世界像素在螢幕上的 CSS 像素；viewW、viewH：畫面看得到的世界範圍；cameraY：畫面頂端的世界座標。
+    let scale=3, ratio=1, viewW=W, viewH=H, cameraY=0, cssWidth=0, cssHeight=0;
+    // 依螢幕大小整數倍放大地圖，手機約看到半個路段，鏡頭跟著小人左右移動。
     function resize() {
       const width = frame.clientWidth, height = frame.clientHeight;
       if (!width || !height) return;
-      const fit = Math.min(width/W,height/H);
-      scale = fit>=1 ? Math.floor(fit) : fit;
-      offsetX = Math.floor((width-W*scale)/2);
-      offsetY = Math.floor((height-H*scale)/2);
-      canvas.width=width;
-      canvas.height=height;
+      scale = Math.max(2,Math.floor(height/H),Math.floor(width/240));
+      while (scale>2 && height/scale<130) scale--;
+      ratio = window.devicePixelRatio || 1;
+      cssWidth = width; cssHeight = height;
+      viewW = width/scale; viewH = height/scale;
+      canvas.width=Math.round(width*ratio);
+      canvas.height=Math.round(height*ratio);
       output.imageSmoothingEnabled=false;
+    }
+    // 把世界座標換成街道框內的 CSS 像素。
+    function toScreen(x,y) { return {x:(x-camera)*scale,y:(y-cameraY)*scale}; }
+    // 量出上方 HUD 與下方工具列的高度，讓路面落在中間看得到的區域。
+    function usableArea() {
+      const frameBox = frame.getBoundingClientRect();
+      const hudBox = el.querySelector('.street-hud').getBoundingClientRect();
+      const bars = [...el.querySelectorAll('.street-toolbar,.street-controls,.street-keys')].map(item=>item.getBoundingClientRect()).filter(box=>box.height);
+      const top = hudBox.bottom-frameBox.top;
+      const bottom = bars.length ? Math.min(...bars.map(box=>box.top))-frameBox.top : cssHeight;
+      return {top:Math.max(0,top),bottom:Math.max(top+1,bottom)};
     }
     const panel = el.querySelector('.street-panel'), overlay = el.querySelector('.street-overlay');
     const message = el.querySelector('.street-message'), hint = el.querySelector('.street-hint');
@@ -73,11 +90,27 @@
     // 在整數像素上畫實心方格。
     function rect(x,y,w,h,color) {
       ctx.fillStyle = color;
-      ctx.fillRect(Math.round(x-camera),Math.round(y),w,h);
+      ctx.fillRect(Math.round(x)-camera,Math.round(y),w,h);
+    }
+    // 先試 B 的素材包；沒有對應素材時回傳 false，改用色塊畫法。
+    function art(name,x,y,frame=0) {
+      const tiles = window.TILES;
+      if (!tiles || typeof tiles.drawObject!=='function') return false;
+      try { return tiles.drawObject(ctx,name,x-camera,y,1,frame)===true; } catch (_) { return false; }
+    }
+    // 以 (x, y) 為原點放大 k 倍畫一組色塊，讓物件和放大的小人比例一致。
+    function zoomed(x,y,k,draw) {
+      const saved = camera;
+      ctx.save();
+      ctx.translate(Math.round(x)-camera,Math.round(y));
+      ctx.scale(k,k);
+      camera = 0;
+      try { draw(); } finally { camera = saved; ctx.restore(); }
     }
 
     // 畫小鎮的樹冠、樹幹和右下陰影。
     function tree(x,y) {
+      if (art('tree',x+11,y+23)) return;
       rect(x+5,y+18,23,5,palette.shade);
       rect(x+9,y+8,6,15,palette.ink);
       rect(x+10,y+9,3,13,palette.wood);
@@ -86,60 +119,90 @@
       rect(x+4,y+1,15,13,palette.leaf);
       rect(x+1,y+5,21,6,palette.leaf);
       rect(x+5,y+2,8,3,palette.shade);
+      rect(x+14,y+3,3,2,palette.grass);
     }
 
-    // 為每個路段畫出不同的建築。
-    function building(x,y,index) {
-      const width = index === 3 ? 124 : 100;
-      const roof = [palette.leaf,palette.roof,palette.night,palette.wood][index];
-      rect(x+6,y+38,width,7,palette.shade);
-      rect(x,y+10,width,32,palette.ink);
-      rect(x+2,y+12,width-4,28,index===2?palette.stone:palette.paper);
-      for (let row=0;row<5;row++) {
-        rect(x-6+row*3,y+8-row*3,width+12-row*6,3,roof);
-        rect(x+width+3-row*3,y+8-row*3,3,3,palette.ink);
+    // 畫有招牌的小房子：kind 決定屋頂顏色與門口裝飾。
+    function house(x,y,width,kind) {
+      if (art(kind==='submit'?'house-submit':'house-wardrobe',x+width/2,y+46)) return;
+      const roof = kind==='submit' ? palette.roof : palette.night;
+      const roofDark = kind==='submit' ? palette.roofDark : palette.ink;
+      rect(x+4,y+44,width,5,palette.shade);
+      rect(x,y+14,width,32,palette.ink);
+      rect(x+2,y+16,width-4,28,palette.paper);
+      for (let i=0;i<6;i++) rect(x+2,y+20+i*5,width-4,1,palette.edge);
+      if (kind==='submit') { rect(x+width-18,y-2,8,12,palette.ink); rect(x+width-17,y-1,6,10,palette.stone); }
+      for (let row=0;row<6;row++) {
+        rect(x-6+row*3,y+12-row*3,width+12-row*6,3,row%2?roof:roofDark);
       }
-      rect(x-6,y+11,width+12,3,palette.ink);
-      for (let i=0;i<3;i++) {
-        rect(x+12+i*28,y+18,14,10,palette.dark);
-        rect(x+14+i*28,y+20,10,6,index===3?palette.roof:palette.water);
-        rect(x+18+i*28,y+20,2,6,palette.paper);
+      rect(x-6,y+14,width+12,2,palette.ink);
+      const door = x+width/2;
+      for (const wx of [x+7,x+width-21]) {
+        rect(wx,y+22,14,11,palette.dark);
+        rect(wx+2,y+24,10,7,palette.water);
+        rect(wx+6,y+24,2,7,palette.paper);
+        rect(wx-1,y+33,16,2,palette.wood);
       }
-      rect(x+width/2-7,y+30,14,12,palette.dark);
-      rect(x+width/2-5,y+31,9,10,palette.wood);
+      rect(door-8,y+27,16,19,palette.dark);
+      rect(door-6,y+29,12,17,palette.wood);
+      rect(door+3,y+37,2,2,palette.gold);
+      rect(door-10,y+46,20,3,palette.stone);
+      if (kind==='submit') {
+        rect(door+12,y+34,8,12,palette.ink); rect(door+13,y+35,6,5,palette.roof); rect(door+15,y+40,2,6,palette.ink);
+      } else {
+        rect(door+12,y+38,6,8,palette.ink); rect(door+13,y+39,4,6,palette.flower); rect(door-19,y+38,6,8,palette.ink); rect(door-18,y+39,4,6,palette.roof);
+      }
+    }
+
+    // 每個路段的房子位置；互動點在門口。
+    function layout(i) {
+      const x = i*zoneWidth;
+      return {board:{x:x+62,y:100},submit:{x:x+124,w:76},wardrobe:{x:x+228,w:68},arcade:{x:x+102,y:98}};
     }
 
     // 畫每段街景的地磚、草、花和建築。
     function landscape() {
-      rect(0,0,zoneWidth*zones.length,H,palette.grass);
+      const top = Math.floor(cameraY/16)*16, bottom = cameraY+viewH;
       const min = Math.max(0,Math.floor(camera/16));
-      const max = Math.min(zoneWidth*zones.length/16,Math.ceil((camera+W)/16));
+      const max = Math.min(zoneWidth*zones.length/16,Math.ceil((camera+viewW)/16));
+      const tiles = window.TILES && typeof window.TILES.draw==='function' ? window.TILES : null;
       for (let tile=min;tile<max;tile++) {
         const x = tile*16;
-        for (let y=0;y<H;y+=16) {
-          if (y>=80 && y<144) {
+        for (let y=top;y<bottom;y+=16) {
+          const kind = y>=80 && y<144 ? (y===80||y===128?'path-edge':'path') : 'grass';
+          try { if (tiles && tiles.draw(ctx,kind,x-camera,y,1)===true) continue; } catch (_) {}
+          if (kind!=='grass') {
             rect(x,y,16,16,palette.path);
-            if (y===80 || y===128) rect(x,y+(y===80?0:14),16,2,palette.edge);
+            if (y===80) rect(x,y,16,2,palette.edge);
+            if (y===128) rect(x,y+14,16,2,palette.edge);
             rect(x+((tile*9+y)%12),y+8,2,1,palette.edge);
+            if ((tile+y/16)%7===0) rect(x+3,y+4,3,2,palette.stone);
           } else {
+            rect(x,y,16,16,palette.grass);
             rect(x+(tile*7+y)%13,y+9,3,1,palette.shade);
+            rect(x+(tile*5+y)%11,y+3,1,2,palette.shade);
             if ((tile+y)%5===0) rect(x+6,y+4,2,2,(tile%2)?palette.flower:palette.white);
           }
         }
       }
       zones.forEach((zone,i) => {
         const x = i*zoneWidth;
-        if (x>camera+W || x+zoneWidth<camera) return;
-        building(x+111,33,i);
-        tree(x+13,45); tree(x+244,39); tree(x+275,51); tree(x+48,152);
+        if (x>camera+viewW || x+zoneWidth<camera) return;
+        const spot = layout(i);
+        house(spot.submit.x,30,spot.submit.w,'submit');
+        house(spot.wardrobe.x,30,spot.wardrobe.w,'wardrobe');
+        tree(x+300,46); tree(x+8,150); tree(x+96,150); tree(x+200,152);
+        if (!art('flowerbed',x+152,160)) for (let k=0;k<5;k++) { rect(x+140+k*6,156,4,4,k%2?palette.roof:palette.flower); rect(x+141+k*6,160,2,2,palette.leaf); }
         if ((i%2)===0) {
-          rect(x+230,157,63,18,palette.shade);
-          rect(x+232,159,59,14,palette.water);
-          rect(x+236,162,12,1,palette.white);
-        } else {
+          if (!art('pond',x+262,173)) {
+            rect(x+230,157,63,18,palette.shade);
+            rect(x+232,159,59,14,palette.water);
+            rect(x+236,162,12,1,palette.white);rect(x+262,167,9,1,palette.white);
+          }
+        } else if (!art('rocks',x+252,167)) {
           for (let k=0;k<5;k++) rect(x+222+k*12,158,10,9,palette.stone);
         }
-        if(i>0) {
+        if (i>0 && !art('gate',x,92)) {
           rect(x-8,76,17,4,palette.dark);
           rect(x-8,76,3,16,palette.wood);rect(x+6,76,3,16,palette.wood);
         }
@@ -151,42 +214,40 @@
       const {x,y,kind} = point;
       if (kind === 'pet') { drawPet(x,y); return; }
       if (kind === 'arcade') {
-        rect(x-11,y-28,22,28,palette.ink);rect(x-9,y-26,18,24,palette.night);
-        rect(x-7,y-23,14,12,palette.ink);rect(x-5,y-21,10,8,palette.water);
-        rect(x-3,y-18,2,2,palette.gold);rect(x+1,y-16,3,1,palette.white);
-        rect(x-9,y-9,18,4,palette.roof);rect(x-5,y-10,2,3,palette.ink);
-        rect(x+3,y-8,2,2,palette.gold);return;
-      }
-      if (kind === 'shop') {
-        rect(x-19,y-25,38,25,palette.ink);rect(x-17,y-23,34,21,palette.paper);
-        rect(x-22,y-31,44,9,palette.roofDark);rect(x-20,y-29,40,5,palette.roof);
-        for(let i=0;i<5;i++)rect(x-20+i*8,y-24,4,4,palette.paper);
-        rect(x-13,y-16,12,10,palette.dark);rect(x-11,y-14,8,6,palette.water);
-        rect(x+5,y-16,10,16,palette.wood);rect(x+6,y-12,2,2,palette.gold);return;
-      }
-      if (kind === 'box') {
-        const delivering = effect?.kind==='delivery' && now-effect.since<560;
-        if (delivering) {
-          const glow = Math.floor((now-effect.since)/100)%2 ? palette.gold : palette.white;
-          rect(x-14,y-16,28,17,glow);
-        }
-        rect(x-11,y-13,22,13,palette.ink);
-        rect(x-9,y-11,18,9,palette.wood);
-        rect(x-9,y-10,18,2,palette.gold);
-        rect(x-2,y-8,4,4,palette.edge);
+        if (art('arcade',x,y)) return;
+        zoomed(x,y,1.4,()=>{
+          rect(-11,-28,22,28,palette.ink);rect(-9,-26,18,24,palette.night);
+          rect(-7,-23,14,12,palette.ink);rect(-5,-21,10,8,palette.water);
+          rect(-3,-18,2,2,palette.gold);rect(1,-16,3,1,palette.white);
+          rect(-9,-9,18,4,palette.roof);rect(-5,-10,2,3,palette.ink);
+          rect(3,-8,2,2,palette.gold);
+        });
         return;
       }
-      rect(x-8,y-15,3,15,palette.dark); rect(x+5,y-15,3,15,palette.dark);
-      rect(x-12,y-25,24,16,palette.ink);
-      rect(x-10,y-23,20,12,palette.wood);
-      rect(x-7,y-22,14,9,palette.paper);
-      rect(x-4,y-20,8,1,palette.dark);
-      rect(x-4,y-17,6,1,palette.dark);
-      if (kind==='setup') rect(x-1,y-24,2,2,palette.gold);
+      if (kind === 'shop') return;
+      if (kind === 'submit') {
+        const delivering = effect?.kind==='delivery' && now-effect.since<560;
+        if (delivering && Math.floor((now-effect.since)/100)%2) rect(x-10,y-21,20,19,palette.gold);
+        return;
+      }
+      if (art('board-task',x,y,kind==='setup'?1:0)) return;
+      zoomed(x,y,1.5,()=>{
+        rect(-8,-15,3,15,palette.dark); rect(5,-15,3,15,palette.dark);
+        rect(-12,-25,24,16,palette.ink);
+        rect(-10,-23,20,12,palette.wood);
+        rect(-7,-22,6,8,palette.paper); rect(1,-22,6,6,palette.white);
+        rect(-6,-20,4,1,palette.dark); rect(-6,-18,3,1,palette.dark); rect(2,-20,4,1,palette.dark);
+        rect(-5,-23,2,2,palette.roof); rect(3,-23,2,2,palette.roof);
+        if (kind==='setup') rect(-1,-29,2,3,palette.gold);
+      });
     }
 
     // 以目前章節畫出四階段的吉祥物。
     function drawPet(x,y) {
+      zoomed(x,y,1.6,()=>drawPetShape(0,0));
+    }
+    // 吉祥物本體，座標以腳底為原點。
+    function drawPetShape(x,y) {
       const form = handoff ? chapter() : Math.max(0,window.MASCOT.forms.findIndex(form=>form.id===api.state().mascot)), sway = Math.floor(now/150)%2;
       if (form===0) {
         rect(x-4,y-9,8,8,palette.ink); rect(x-3,y-8,6,6,palette.paper);
@@ -219,15 +280,17 @@
       }
     }
 
-    // 每個路段都有遊戲機與商店，認領前也能使用。
+    // 每個路段都有告示牌、繳交處、換裝屋與遊戲機；認領前也能換裝和玩遊戲。
     function points() {
-      const x = chapter()*zoneWidth;
-      const amenities=[{x:x+49,y:147,kind:'arcade',label:'遊戲機'},{x:x+149,y:147,kind:'shop',label:'商店'}];
-      if (api.state().step === 'A') return amenities.concat([{x:103,y:106,kind:'setup',label:'任務看板'},{x:pet.x,y:pet.y,kind:'pet',label:'餵吉祥物'}]);
+      const spot = layout(chapter());
+      const doorY = 93;
+      const amenities=[{x:spot.arcade.x,y:spot.arcade.y,kind:'arcade',label:'遊戲機',sign:'遊戲機',top:spot.arcade.y-46},
+        {x:spot.wardrobe.x+spot.wardrobe.w/2,y:doorY,kind:'shop',label:'換裝屋',sign:'換裝屋・寵物零食',top:57}];
+      if (api.state().step === 'A') return amenities.concat([{x:spot.board.x,y:spot.board.y,kind:'setup',label:'任務告示牌',sign:'任務告示牌・認領',top:spot.board.y-48},{x:pet.x,y:pet.y,kind:'pet',label:'餵吉祥物'}]);
       if (api.state().stage === null) return amenities;
       return amenities.concat([
-        {x:x+100,y:107,kind:'todo',label:'待辦看板'},
-        {x:x+248,y:125,kind:'box',label:'交付箱'},
+        {x:spot.board.x,y:spot.board.y,kind:'todo',label:'任務告示牌',sign:'任務告示牌・待辦',top:spot.board.y-48},
+        {x:spot.submit.x+spot.submit.w/2,y:doorY,kind:'submit',label:'繳交處',sign:'繳交處',top:57},
         {x:pet.x,y:pet.y,kind:'pet',label:'餵吉祥物'}
       ]);
     }
@@ -249,23 +312,26 @@
       });
     }
 
-    // 只替三格內的組員畫名字，若相交就把名字牌向上移。
-    function drawNameplates(npcs) {
+    // 在螢幕座標畫文字牌（字級固定，不跟著地圖放大），重疊時往上移。
+    function drawPlates(plates) {
       const placed = [];
-      ctx.font = '12px "Cubic 11",sans-serif';
+      ctx.setTransform(ratio,0,0,ratio,0,0);
+      ctx.font = '600 13px "Noto Sans TC",system-ui,sans-serif';
       ctx.textAlign = 'center';
-      for (const npc of npcs) {
-        if (Math.hypot(npc.x-position.x,npc.y-position.y)>48) continue;
-        if (Math.floor(npc.x/zoneWidth)!==chapter()) continue;
-        const width = Math.ceil(ctx.measureText(npc.member.name).width)+8;
-        const x = Math.max(camera+1,Math.min(camera+W-width-1,Math.round(npc.x-width/2)));
-        let y = Math.round(npc.y-34);
-        const height = 14;
+      ctx.textBaseline = 'middle';
+      for (const plate of plates) {
+        const at = toScreen(plate.x,plate.y);
+        if (at.x<-20 || at.x>cssWidth+20) continue;
+        const width = Math.ceil(ctx.measureText(plate.text).width)+14, height = 22;
+        const x = Math.max(2,Math.min(cssWidth-width-2,Math.round(at.x-width/2)));
+        let y = Math.round(at.y-height);
         while (placed.some(box=>x<box.x+box.width+2 && x+width+2>box.x && y<box.y+height+2 && y+height+2>box.y)) y-=height+2;
         placed.push({x,y,width});
-        rect(x,y,width,height,palette.ink);
-        ctx.fillStyle=palette.paper;
-        ctx.fillText(npc.member.name,Math.round(x+width/2-camera),y+11);
+        ctx.fillStyle = palette.ink; ctx.fillRect(x,y,width,height);
+        ctx.fillStyle = plate.active ? palette.gold : plate.dark ? palette.ink : palette.paper;
+        ctx.fillRect(x+2,y+2,width-4,height-4);
+        ctx.fillStyle = plate.dark && !plate.active ? palette.paper : palette.ink;
+        ctx.fillText(plate.text,x+width/2,y+height/2+1);
       }
     }
 
@@ -283,13 +349,11 @@
 
     // 更新 HUD、貨幣和飼料格。
     function hud() {
-      const state = api.state(), active = state.stage!==null, guide = active && state.step==='B' ? api.guide() : null;
+      const state = api.state(), active = state.stage!==null;
       el.querySelector('[data-player]').textContent = '你 · '+state.role;
       el.querySelector('[data-coins]').textContent = game.get().coins;
       el.querySelector('[data-chapter]').textContent = active ? '第 '+(chapter()+1)+' 章：'+zones[chapter()].name : '專案完成';
-      el.querySelector('.hp').value = guide?.total ? Math.max(25,100-Math.round(guide.completed/guide.total*60)) : 100;
-      el.querySelector('.sp').value = journey.mood;
-      el.querySelector('.inventory').innerHTML = '<span class="selected" title="飼料"><i class="feed-icon" aria-hidden="true"></i><span>'+journey.food+'</span></span>'+'<span aria-hidden="true"></span>'.repeat(4);
+      el.querySelector('.inventory').innerHTML = '<span class="selected" title="寵物飼料"><i class="feed-icon" aria-hidden="true"></i><span>飼料 '+journey.food+'</span></span>';
       const head = el.querySelector('.hud-player canvas').getContext('2d');
       head.clearRect(0,0,24,24);
       window.drawAvatar(head,game.get().avatar,12,21);
@@ -325,7 +389,7 @@
       held.clear();pointers.clear();
       if(type==='arcade'||type==='shop'){openModule(type);return;}
       if(type==='setup'){
-        panel.innerHTML='<h2>任務看板</h2><p role="status">正在讀取任務…</p>';
+        panel.innerHTML='<h2>任務告示牌</h2><p role="status">正在讀取任務…</p>';
         await api.prepare();
         if(!mounted||panelType!==type)return;
       }
@@ -345,8 +409,8 @@
     }
     // 建立全螢幕容器；一般街道刷新不會重設正在玩的關卡。
     function openModule(type){
-      panel.innerHTML='<header class="row street-module-header"><h2>'+ (type==='arcade'?'遊戲機':'商店') +'</h2><button type="button" class="btn-secondary" data-street="back">離開</button></header>'+
-        (type==='shop'?'<div class="row" aria-label="商店分類"><button type="button" class="btn-secondary" data-street="shop-avatar">小人</button><button type="button" class="btn-secondary" data-street="shop-mascot">吉祥物</button></div>':'')+
+      panel.innerHTML='<header class="row street-module-header"><h2>'+ (type==='arcade'?'遊戲機':'換裝屋') +'</h2><button type="button" class="btn-secondary" data-street="back">離開</button></header>'+
+        (type==='shop'?'<div class="row" aria-label="換裝屋分類"><button type="button" class="btn-secondary" data-street="shop-avatar">小人換裝</button><button type="button" class="btn-secondary" data-street="shop-mascot">吉祥物配件</button><button type="button" class="btn-secondary" data-street="shop-snack">寵物零食</button></div>':'')+
         '<div class="street-module-body"></div>';
       if(type==='shop'){shopTab='avatar';renderShop();}
       else{
@@ -371,7 +435,13 @@
       if(shopTab==='avatar'){
         if(typeof window.mountShop==='function')closeModule=window.mountShop(body);
         else body.textContent='商店整理中';
-      }else renderMascotShop();
+      }else if(shopTab==='snack')renderSnacks();
+      else renderMascotShop();
+    }
+    // 寵物零食：目前的飼料由完成待辦取得，在這裡直接餵吉祥物。
+    function renderSnacks(){
+      if(panelType!=='shop'||shopTab!=='snack')return;
+      panel.querySelector('.street-module-body').innerHTML='<h3>寵物零食</h3><p>你有 '+journey.food+' 份飼料。</p><p>在任務告示牌勾完一項待辦，就能拿到 1 份飼料。</p><p>吉祥物飽足度 '+journey.hunger+' / 100・心情 '+journey.mood+' / 100</p><button type="button" class="btn-primary" data-street="feed" '+(journey.food?'':'disabled')+'>餵吉祥物 1 份</button>';
     }
     // 只重新繪製配件區，保留原商店的預覽與操作狀態。
     function renderMascotShop(){
@@ -414,7 +484,7 @@
           return;
         }
         const scroll = panel.scrollTop;
-        panel.innerHTML = '<h2>任務看板</h2>'+api.setup();
+        panel.innerHTML = '<h2>任務告示牌</h2>'+api.setup();
         panel.scrollTop = scroll;
         api.paint();
       }
@@ -429,7 +499,7 @@
     function renderTodos() {
       const state = api.state(), {groups,total,completed} = api.guide();
       const {goal,deliverable,meeting} = window.STAGE_GUIDES[state.stage];
-      panel.innerHTML = `<header class="row"><h2>待辦看板｜${zones[chapter()].name}</h2><button class="btn-ghost" data-street="back">返回</button></header>
+      panel.innerHTML = `<header class="row"><h2>任務告示牌｜${zones[chapter()].name}</h2><button class="btn-ghost" data-street="back">返回</button></header>
         <p>這階段的目標：${api.esc(goal)}</p><p>要交接的成果：${api.esc(deliverable)}</p><p>已完成 ${completed} / ${total}</p>
         ${groups.map(({task,steps})=>`<div class="section-gap"><h3>${api.esc(task.name)}</h3><p>負責人：${api.esc(state.members.find(member=>member.id===state.assignments[task.id])?.name || '未認領')}${task.delivered_at?' · 已交付':''}</p>
           ${steps.map(step=>`<label class="todo"><input type="checkbox" data-street-check="${step.index}" ${(pendingChecks.has(step.index)?pendingChecks.get(step.index):step.checked)?'checked':''} ${task.delivered_at||pendingChecks.has(step.index)?'disabled':''}><span>${api.esc(step.text)}</span></label>`).join('')}</div>`).join('')}
@@ -496,7 +566,7 @@
 
     // 消耗一份飼料，補充吉祥物飽足度與心情。
     function feedPet() {
-      if (!journey.food) { api.toast('還沒有飼料，可以到待辦看板完成待辦。'); return; }
+      if (!journey.food) { api.toast('還沒有飼料，可以到任務告示牌完成待辦。'); return; }
       journey.food--;
       journey.hunger=Math.min(100,journey.hunger+18);
       journey.mood=Math.min(100,journey.mood+8);
@@ -541,7 +611,7 @@
       if (point.kind==='arcade'||point.kind==='shop') openPanel(point.kind);
       else if (point.kind==='setup') openPanel('setup');
       else if (point.kind==='todo') openPanel('todo');
-      else if (point.kind==='box') deliver(point);
+      else if (point.kind==='submit') deliver(point);
       else if (point.kind==='pet') feedPet();
       else if (point.kind==='npc') {
         const line = window.ROLE_REMINDERS[point.member.roles[0]];
@@ -579,7 +649,8 @@
       const accessory=event.target.closest('[data-mascot-buy]')?.dataset.mascotBuy;
       if(accessory)void buyMascot(accessory);
       const action = event.target.closest('[data-street]')?.dataset.street;
-      if(panelType==='shop'&&(action==='shop-avatar'||action==='shop-mascot')){shopTab=action.slice(5);renderShop();}
+      if(panelType==='shop'&&(action==='shop-avatar'||action==='shop-mascot'||action==='shop-snack')){shopTab=action.slice(5);renderShop();}
+      if(action==='feed'&&panelType==='shop'){feedPet();renderSnacks();hud();}
       if (action==='use') interact();
       if (action==='back') { if (panelType) closePanel(); else hideDialog(); }
       if (action==='help' && api.state().step==='B' && api.state().stage!==null && !handoff) openPanel('help');
@@ -600,7 +671,7 @@
       if (!dx && !dy) return;
       const speed = .085*dt/Math.hypot(dx,dy);
       const index = chapter(), base = index*zoneWidth;
-      const max = api.state().step==='A' ? 143 : base+zoneWidth-12;
+      const max = base+zoneWidth-12;
       position.x = Math.min(max,Math.max(base+10,position.x+dx*speed));
       position.y = Math.min(149,Math.max(91,position.y+dy*speed));
       direction = dx ? (dx>0?'right':'left') : (dy>0?'down':'up');
@@ -647,7 +718,7 @@
       const start=handoff.fromX+19;
       const x=start+(handoff.toX-start)*amount;
       const y=handoff.fromY+(ground-handoff.fromY)*amount;
-      window.drawAvatar(ctx,window.memberAvatar(lead.id),x-camera,y,1,Math.floor(now/150)%2,'right');
+      window.drawAvatar(ctx,window.memberAvatar(lead.id),x-camera,y,avatarScale,Math.floor(now/150)%2,'right');
       const batonX=elapsed<650 ? handoff.fromX+Math.min(19,elapsed/650*19) : x;
       const batonY=elapsed<650 ? handoff.fromY-12-Math.sin(elapsed/650*Math.PI)*11 : y-10;
       rect(batonX-1,batonY-1,6,4,palette.ink);rect(batonX,batonY,4,2,palette.gold);
@@ -661,8 +732,6 @@
       if (effect.kind==='feed') {
         rect(effect.x-2,effect.y-age/35,5,5,palette.ink);
         rect(effect.x-1,effect.y-age/35+1,3,3,palette.wood);
-        ctx.font='12px sans-serif';ctx.textAlign='center';ctx.fillStyle=palette.ink;
-        ctx.fillText('+1 飼料',effect.x-camera,effect.y-age/35-4);
         return;
       }
       for(let i=0;i<12;i++) {
@@ -671,54 +740,67 @@
         rect(x-2,y,5,1,palette.gold);rect(x,y-2,1,5,palette.white);
       }
       if (age<450 && (age<100 || (age>=230 && age<320))) {
-        ctx.globalAlpha=.3;rect(camera,0,W,H,palette.white);ctx.globalAlpha=1;
+        ctx.globalAlpha=.3;rect(camera,cameraY,Math.ceil(viewW)+1,Math.ceil(viewH)+1,palette.white);ctx.globalAlpha=1;
       }
     }
 
     // 畫地圖、角色、霧和可互動記號。
     function draw() {
+      if (!cssWidth) return;
       const follow = handoff ? handoff.fromX+19+(handoff.toX-handoff.fromX-19)*Math.max(0,Math.min(1,(now-handoff.since-650)/1350)) : position.x;
-      camera = Math.round(Math.max(0,Math.min(zoneWidth*zones.length-W,follow-W/2)));
+      const step = 1/(scale*ratio);
+      camera = Math.round(Math.max(0,Math.min(zoneWidth*zones.length-viewW,follow-viewW/2))/step)*step;
+      const area = usableArea();
+      const low = -area.top/scale, high = H-area.bottom/scale;
+      const wanted = (handoff ? ground : position.y)-avatarHeight/2-(area.top+area.bottom)/2/scale;
+      cameraY = Math.round((low>high ? (low+high)/2 : Math.max(low,Math.min(high,wanted)))/step)*step;
+      ctx.setTransform(scale*ratio,0,0,scale*ratio,0,-cameraY*scale*ratio);
+      ctx.imageSmoothingEnabled = false;
+      ctx.fillStyle = palette.grass;
+      ctx.fillRect(0,cameraY,viewW+1,viewH+1);
       landscape();
       const finished=api.state().stage===null;
       const dancers=finished ? api.state().members.filter(m=>m.id!=='me').map((member,i)=>({kind:'npc',member,x:chapter()*zoneWidth+70+i*36,y:119+(i%2)*10,face:'down'})) : actors();
-      const objects=points().concat(dancers,[{kind:'player',...position}]);
+      const spots=points();
+      const objects=spots.concat(dancers,[{kind:'player',...position}]);
       if (finished) objects.push({kind:'pet',x:chapter()*zoneWidth+250,y:136});
       objects.sort((a,b)=>a.y-b.y);
       for (const point of objects) {
         const bob=finished ? Math.floor((now+point.x*8)/140)%2*4 : 0;
-        if (point.kind==='player') window.drawAvatar(ctx,game.get().avatar,point.x-camera,point.y-bob,1,moving||finished?Math.floor(now/150)%2:0,direction);
+        if (point.kind==='player') window.drawAvatar(ctx,game.get().avatar,point.x-camera,point.y-bob,avatarScale,moving||finished?Math.floor(now/150)%2:0,direction);
         else if (point.kind==='npc') {
-          window.drawAvatar(ctx,window.memberAvatar(point.member.id),point.x-camera,point.y-bob,1,Math.floor(now/150)%2,point.face);
+          window.drawAvatar(ctx,window.memberAvatar(point.member.id),point.x-camera,point.y-bob,avatarScale,Math.floor(now/150)%2,point.face);
         } else prop({...point,y:point.y-bob});
       }
       ctx.globalAlpha=.73;
-      for (let i=0;i<zones.length;i++) if (i!==chapter()) rect(i*zoneWidth,0,zoneWidth,H,palette.night);
+      for (let i=0;i<zones.length;i++) if (i!==chapter()) rect(i*zoneWidth,cameraY,zoneWidth,Math.ceil(viewH)+1,palette.night);
       ctx.globalAlpha=1;
-      drawNameplates(dancers);
       if (handoff) drawRelay();
       drawEffect();
       const target = nearest();
       if (target && !panelType && !handoff) {
-        const y = target.y-(target.kind==='setup'||target.kind==='todo'?35:28)-Math.floor((now%600)/150);
-        rect(target.x-3,y-1,7,10,palette.ink);
-        rect(target.x-1,y,3,5,palette.gold);
-        rect(target.x-1,y+6,3,2,palette.gold);
+        const top = (target.top ?? target.y-avatarHeight-6)-12-Math.floor((now%600)/150);
+        rect(target.x-3,top-1,7,10,palette.ink);
+        rect(target.x-1,top,3,5,palette.gold);
+        rect(target.x-1,top+6,3,2,palette.gold);
       }
       const instruction = matchMedia('(pointer: coarse)').matches ? 'A' : '空白鍵';
-      const text = panelType ? '' : finished ? '專案完成！' : handoff ? '交接中…' : dialog ? '' : target ? instruction+'：'+target.label : api.state().step==='A'?'往右走到任務看板':'';
+      const plates = spots.filter(point=>point.sign).map(point=>({x:point.x,y:point.top,text:point===target&&!panelType&&!handoff&&!dialog?instruction+'：'+point.sign:point.sign,active:point===target}));
+      for (const npc of dancers) {
+        if (Math.hypot(npc.x-position.x,npc.y-position.y)>60 || Math.floor(npc.x/zoneWidth)!==chapter()) continue;
+        plates.push({x:npc.x,y:npc.y-avatarHeight-2,text:npc.member.name,dark:true});
+      }
+      if (effect?.kind==='feed') plates.push({x:effect.x,y:effect.y-(now-effect.since)/35-12,text:'+1 飼料',active:true});
+      drawPlates(plates);
+      const text = panelType ? '' : finished ? '專案完成！' : handoff ? '交接中…' : dialog ? '' : target ? (target.sign ? '' : instruction+'：'+target.label) : api.state().step==='A'?'往右走到任務告示牌認領任務':'';
       if (text!==lastHint) { hint.textContent=text;lastHint=text; }
       hint.hidden=!text;
       if (text) {
-        const anchorX=offsetX+(target && !finished && !handoff ? target.x-camera : position.x-camera)*scale;
-        const anchorY=offsetY+(target?.y ?? position.y)*scale;
+        const anchor=toScreen(position.x,position.y-avatarHeight-4);
         const half=hint.offsetWidth/2+8;
-        hint.style.left=Math.max(half,Math.min(canvas.width-half,anchorX))+'px';
-        hint.style.top=Math.max(hint.offsetHeight+8,anchorY-38*scale)+'px';
+        hint.style.left=Math.max(half,Math.min(cssWidth-half,anchor.x))+'px';
+        hint.style.top=Math.max(hint.offsetHeight+8,anchor.y)+'px';
       }
-      output.fillStyle=palette.grass;
-      output.fillRect(0,0,canvas.width,canvas.height);
-      output.drawImage(scene,offsetX,offsetY,W*scale,H*scale);
     }
 
     // 推進每一格動畫。
