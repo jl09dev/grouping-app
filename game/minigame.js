@@ -375,13 +375,13 @@
       pixel(ctx, 124 - splash, 108, 7, 5, colors.woodDark);
       pixel(ctx, 153 + splash, 111, 6, 4, colors.parchment);
     } else if (cooled && progress > 0.72) {
-      pixel(ctx, 104, 139, 10, 5, colors.water);
-      pixel(ctx, 117, 135 - Math.floor((now / 80) % 3), 5, 5, colors.parchment);
-      pixel(ctx, 98, 133, 4, 4, colors.flower);
+      pixel(ctx, 120, 139, 10, 5, colors.water);
+      pixel(ctx, 133, 135 - Math.floor((now / 80) % 3), 5, 5, colors.parchment);
+      pixel(ctx, 114, 133, 4, 4, colors.flower);
     } else if (!stopped && !cooled && progress > 0.75) {
-      pixel(ctx, 105, 141, 11, 5, colors.woodDark);
-      pixel(ctx, 121, 136 - Math.floor((now / 70) % 3), 5, 5, colors.parchment);
-      pixel(ctx, 96, 137, 4, 4, colors.wood);
+      pixel(ctx, 120, 141, 11, 5, colors.woodDark);
+      pixel(ctx, 136, 136 - Math.floor((now / 70) % 3), 5, 5, colors.parchment);
+      pixel(ctx, 114, 137, 4, 4, colors.wood);
     }
   }
 
@@ -390,8 +390,8 @@
     const burst = Math.floor(elapsed / 140);
     const colorsList = [colors.gold, colors.flower, colors.water, colors.roof];
     for (let index = 0; index < 18; index++) {
-      const x = 18 + (index * 47 + burst * (index % 4 + 1)) % 284;
-      const y = 18 + (index * 29 + burst * 5) % 100;
+      const x = 72 + (index * 23 + burst * (index % 4 + 1)) % 112;
+      const y = 99 + (index * 11 + burst * 5) % 34;
       const size = index % 3 === 0 ? 5 : 3;
       pixel(ctx, x, y, size, size, colorsList[(index + burst) % colorsList.length]);
       if (index % 4 === 0) {
@@ -400,9 +400,9 @@
       }
     }
     const twinkle = Math.floor(elapsed / 220) % 2;
-    pixel(ctx, 69, 52 + twinkle * 4, 7, 7, colors.gold);
-    pixel(ctx, 244, 46 - twinkle * 3, 7, 7, colors.gold);
-    pixel(ctx, 156, 20 + twinkle * 3, 8, 8, colors.flower);
+    pixel(ctx, 94, 122 + twinkle * 4, 7, 7, colors.gold);
+    pixel(ctx, 155, 116 - twinkle * 3, 7, 7, colors.gold);
+    pixel(ctx, 124, 105 + twinkle * 3, 8, 8, colors.flower);
   }
 
   // 繪製咖啡從儲槽經過怪物平台再流向左下組員的槽道。
@@ -516,6 +516,15 @@
         pixel(ctx, 164 - step * 6, 84 + step * 7, 4, 6, colors.woodDark);
       }
     }
+
+    if (!intercepted && !blocked && progress > 0.72) {
+      const splash = Math.floor((progress - 0.72) * 42);
+      pixel(ctx, 120 - splash, 143, 11, 5, colors.woodDark);
+      pixel(ctx, 136 + splash, 143, 10, 5, colors.wood);
+      pixel(ctx, 126, 137 - Math.floor((now / 55) % 4), 5, 5, colors.parchment);
+      pixel(ctx, 113 - splash, 136 - Math.floor((now / 75) % 3), 4, 4, colors.wood);
+      pixel(ctx, 142 + splash, 135 - Math.floor((now / 65) % 3), 4, 4, colors.woodDark);
+    }
   }
 
   // 繪製左上獨立咖啡儲槽及下降的液面。
@@ -612,11 +621,11 @@
       pixel(ctx, 176, 76 - gulp, 4, 4, colors.parchmentDark);
     } else if (!intercepted && progress > 0.72) {
       const splash = Math.floor((progress - 0.72) * 42);
-      pixel(ctx, 115 - splash, 143, 11, 5, colors.woodDark);
-      pixel(ctx, 133 + splash, 143, 10, 5, colors.wood);
-      pixel(ctx, 123, 137 - Math.floor((now / 55) % 4), 5, 5, colors.parchment);
-      pixel(ctx, 108 - splash, 136 - Math.floor((now / 75) % 3), 4, 4, colors.wood);
-      pixel(ctx, 142 + splash, 135 - Math.floor((now / 65) % 3), 4, 4, colors.woodDark);
+      pixel(ctx, 120 - splash, 143, 11, 5, colors.woodDark);
+      pixel(ctx, 136 + splash, 143, 10, 5, colors.wood);
+      pixel(ctx, 126, 137 - Math.floor((now / 55) % 4), 5, 5, colors.parchment);
+      pixel(ctx, 113 - splash, 136 - Math.floor((now / 75) % 3), 4, 4, colors.wood);
+      pixel(ctx, 147 + splash, 135 - Math.floor((now / 65) % 3), 4, 4, colors.woodDark);
     }
   }
 
@@ -650,12 +659,11 @@
   // 繪製組員腳邊的冰霜與飄動寒氣。
   function drawColdDetails(ctx, now) {
     const glint = Math.floor(now / 450) % 2;
-    [105, 151].forEach(function (x, index) {
-      pixel(ctx, x - 19, 167, 10, 3, colors.water);
-      pixel(ctx, x + 8, 167, 12, 3, colors.water);
-      pixel(ctx, x - 18, 123 + glint + index, 3, 7, colors.water);
-      pixel(ctx, x + 13, 119 + (1 - glint) + index, 3, 8, colors.flower);
-    });
+    const centerX = 128;
+    pixel(ctx, centerX - 25, 167, 10, 3, colors.water);
+    pixel(ctx, centerX + 13, 167, 12, 3, colors.water);
+    pixel(ctx, centerX - 24, 123 + glint, 3, 7, colors.water);
+    pixel(ctx, centerX + 17, 119 + (1 - glint), 3, 8, colors.flower);
   }
 
   // 繪製隔間標籤，不透露插銷的正確操作順序。
@@ -760,26 +768,24 @@
   function drawMembers(ctx, now, state, iceAmount, shaking, jump, freezeImpact) {
     const avatar = window.Game.get().avatar || window.DEFAULT_AVATAR;
     const frame = state === 'thaw' || state === 'won' ? Math.floor(now / 150) % 2 : 0;
-    const members = [{ x: 105, direction: 'right' }, { x: 151, direction: 'left' }];
-    members.forEach(function (member, index) {
-      const wobble = shaking ? Math.round(Math.sin(now / 28 + index) * shaking) : 0;
-      const x = member.x + wobble;
-      const hop = jump ? Math.round(Math.abs(Math.sin(now / 105 + index)) * jump) : 0;
-      window.drawAvatar(ctx, avatar, x, 166 - hop, 2, frame, member.direction);
-      if (iceAmount > 0) drawAvatarIce(ctx, x, 166 - hop, iceAmount, now, index, state, freezeImpact);
-      if (state === 'thaw') drawAvatarThaw(ctx, x, 166 - hop, 1 - iceAmount, now, index);
-      if (state === 'thaw' || state === 'won') drawWarmth(ctx, x, now, index, hop);
-    });
+    const wobble = shaking ? Math.round(Math.sin(now / 28) * shaking) : 0;
+    const centerX = 128 + wobble;
+    const hop = jump ? Math.round(Math.abs(Math.sin(now / 105)) * jump) : 0;
+    const feetY = 166 - hop;
+    window.drawAvatar(ctx, avatar, centerX, feetY, 2, frame, 'down');
+    if (iceAmount > 0) drawAvatarIce(ctx, centerX, feetY, iceAmount, now, 0, state, freezeImpact);
+    if (state === 'thaw') drawAvatarThaw(ctx, centerX, feetY, 1 - iceAmount, now, 0);
+    if (state === 'thaw' || state === 'won') drawWarmth(ctx, centerX, now, 0, hop);
   }
 
   // 以角色腳底座標繪製留有配件空間的完整像素冰殼。
   function drawAvatarIce(ctx, centerX, feetY, amount, now, index, state, impact) {
     const failing = state === 'failure' || state === 'failed';
     const expansion = failing ? Math.round(impact * 2) : 0;
-    const width = 44 + expansion * 2;
-    const height = 44 + expansion * 2;
+    const width = 52 + expansion * 2;
+    const height = 52 + expansion * 2;
     const left = centerX - width / 2;
-    const top = feetY - 37 - expansion;
+    const top = feetY - 44 - expansion;
     const opacity = failing ? 0.38 + impact * 0.2 : 0.34;
 
     ctx.save();
