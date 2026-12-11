@@ -844,7 +844,8 @@ async function restoreFlow(chooseClass = false) {
       flow.classChoices = [...new Map(candidates.map(item=>[item.id,item])).values()]
         .sort((a,b)=>b.created_at.localeCompare(a.created_at));
       const classroom = flow.classChoices.find(item=>item.id===remembered);
-      if(flow.classChoices.length>1 && (chooseClass || googleReturn || !classroom)) flow.view='choose';
+      if(sessionStorage.getItem('ga_pending_code')) flow.view='join';
+      else if(flow.classChoices.length>1 && (chooseClass || googleReturn || !classroom)) flow.view='choose';
       else if(classroom || flow.classChoices[0]) await openClass(classroom || flow.classChoices[0]);
       else flow.view='home';
     }
@@ -1002,10 +1003,16 @@ function renderEntry() {
   document.querySelector('#step').textContent = classroom?.name || '';
   let title = '登入', html = '';
   if (!flow.loaded) { title='載入中'; html='<p>正在讀取資料…</p>'; }
-  else if (!flow.user) html=`<div class="card stack login-card"><button type="button" class="btn-primary google-signin" data-action="google" ${flow.redirecting?'disabled':''}>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.6 12.2c0-.7-.1-1.4-.2-2.1H12v4h5.4c-.3 1.3-1 2.3-2 3-1 .7-2 1-3.4 1a6.1 6.1 0 1 1 0-12.2c1.5 0 2.8.5 3.8 1.5l3-3A10.3 10.3 0 1 0 12 22c5.9 0 9.6-4.1 9.6-9.8Z"/></svg>
-    <span>${flow.redirecting?'正在跳轉到 Google⋯':'用 Google 登入'}</span></button>
-    ${window.CONFIG.ALLOW_GUEST===true?`<hr><form data-flow="signin" class="stack"><h2>訪客登入（測試用）</h2><label>暱稱<input id="display-name" type="text" autocomplete="nickname" ${flow.redirecting?'disabled':''}></label><button class="btn-secondary" ${flow.redirecting?'disabled':''}>登入</button></form>`:''}</div>`;
+  else if (!flow.user) { title='互補分組'; html=`<div class="login">
+    <section class="login-hero"><p class="login-kicker">課堂分組小幫手</p><h2>做完角色測驗，找到能力互補的組員</h2><p>系統依測驗結果分組，再到像素小鎮一起認領任務、繳交進度。</p>
+      <ol class="login-steps"><li><strong>1</strong>角色測驗</li><li><strong>2</strong>互補分組</li><li><strong>3</strong>小鎮分工</li></ol></section>
+    <div class="card stack login-card"><h2>登入開始</h2>
+      <label>班級代碼（學生選填）<input id="entry-code" type="text" maxlength="6" autocomplete="off" placeholder="老師給的 6 碼代碼" value="${esc(sessionStorage.getItem('ga_pending_code')||'')}" ${flow.redirecting?'disabled':''}></label>
+      <button type="button" class="btn-primary google-signin" data-action="google" ${flow.redirecting?'disabled':''}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.6 12.2c0-.7-.1-1.4-.2-2.1H12v4h5.4c-.3 1.3-1 2.3-2 3-1 .7-2 1-3.4 1a6.1 6.1 0 1 1 0-12.2c1.5 0 2.8.5 3.8 1.5l3-3A10.3 10.3 0 1 0 12 22c5.9 0 9.6-4.1 9.6-9.8Z"/></svg>
+      <span>${flow.redirecting?'正在跳轉到 Google⋯':'用 Google 帳號登入'}</span></button>
+      ${window.CONFIG.ALLOW_GUEST===true?`<p class="login-divider"><span>或</span></p><form data-flow="signin" class="stack"><h3>訪客登入（測試用）</h3><label>暱稱<input id="display-name" type="text" autocomplete="nickname" ${flow.redirecting?'disabled':''}></label><button class="btn-secondary" ${flow.redirecting?'disabled':''}>登入</button></form>`:''}</div>
+    <p class="muted login-foot">老師登入後選「建立班級」，把班級代碼給學生就能開始。</p></div>`; }
   else if (!classroom) {
     title = '班級首頁';
     if (flow.view === 'choose') {
@@ -1016,7 +1023,8 @@ function renderEntry() {
       html=`<form data-flow="create" class="card stack"><label>班級名稱<input id="class-name" type="text"></label><label>班級人數 N<input id="class-size" type="number" min="2" max="60" value="21"></label><label>組數 G<input id="group-count" type="number" min="1" max="60" value="4"></label><label class="todo"><input id="demo-fill" type="checkbox">用假同學補滿人數（demo）</label><button class="btn-primary">建立班級</button>${button('返回','flow-home','btn-ghost')}</form>`;
     } else if (flow.view === 'join') {
       title='加入班級';
-      html=`<form data-flow="join" class="card stack"><label>班級代碼<input id="class-code" type="text" maxlength="6" autocomplete="off"></label><button class="btn-primary">加入班級</button>${button('返回','flow-home','btn-ghost')}</form>`;
+      const pendingCode=sessionStorage.getItem('ga_pending_code')||'';sessionStorage.removeItem('ga_pending_code');
+      html=`<form data-flow="join" class="card stack"><label>班級代碼<input id="class-code" type="text" maxlength="6" autocomplete="off" value="${esc(pendingCode)}"></label><button class="btn-primary">加入班級</button>${button('返回','flow-home','btn-ghost')}</form>`;
     } else html=`<div class="stack">${button('我是老師：建立班級','flow-create')}${button('我是學生：加入班級','flow-join','btn-secondary')}</div>`;
   } else {
     const count = flow.roster.filter(member => member.ready).length;
@@ -1034,6 +1042,11 @@ function renderEntry() {
   el.innerHTML=html+`<p id="flow-error" class="error" role="alert">${esc(flow.error)}</p>`;
   return true;
 }
+// 登入前填的班級代碼先暫存，登入後直接帶到加入班級。
+function savePendingCode() {
+  const code=(document.querySelector('#entry-code')?.value||'').trim().toUpperCase();
+  if(code)sessionStorage.setItem('ga_pending_code',code);else sessionStorage.removeItem('ga_pending_code');
+}
 // 防止連按造成重複送出，並統一處理非同步錯誤。
 async function runFlow(action) {
   if (flow.busy) return;
@@ -1048,6 +1061,7 @@ document.addEventListener('submit',function(event) {
   event.preventDefault();
   void runFlow(async () => {
     if (form.dataset.flow === 'signin') {
+      savePendingCode();
       await Store.signIn(document.querySelector('#display-name').value);
       await restoreFlow(true);
     } else if (form.dataset.flow === 'create') await createClass();
@@ -1079,7 +1093,7 @@ function render() {
 // 處理按鈕與測驗作答。
 document.addEventListener('click',function(event){
 const action=event.target.closest('[data-action]')?.dataset.action;
-if(action==='google'){event.preventDefault();if(!flow.redirecting)void runFlow(loginWithGoogle);return;}
+if(action==='google'){event.preventDefault();savePendingCode();if(!flow.redirecting)void runFlow(loginWithGoogle);return;}
 const classId=event.target.closest('[data-class-id]')?.dataset.classId;
 if(classId){void runFlow(()=>selectClass(classId));return;}
 if(action==='choose-class'){void runFlow(async()=>{await quizQueue;await workOperations.catch(()=>{});await window.Game.idle();leaveClassView();flow.view='choose';location.hash='';render();});return;}
