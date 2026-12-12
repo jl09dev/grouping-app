@@ -1,10 +1,13 @@
 (function () {
+  // 畫面使用四倍像素網格，機關與動畫沿用原本座標。
+  const ART_SCALE = 4;
+  const BOARD_WIDTH = 320;
+  const BOARD_HEIGHT = 240;
   const PLAYER_SCALE = 2.75;
   const PLAYER_FEET_Y = 229;
   const PLAYER_CENTER_X = 128;
   const PLAYER_COFFEE_EXIT_X = PLAYER_CENTER_X + 20;
   const THIRD_PLAYER_CENTER_X = 112;
-  const PLAYER_LABEL_Y = 107;
   const colors = {
     night: '#4B3F72',
     parchment: '#F6E7C1',
@@ -41,19 +44,30 @@
       pixel(ctx, x, 143, 2, 25, colors.parchmentDark);
       pixel(ctx, x + 12, 168, 12, 2, colors.ink);
     }
+    detailFrame(ctx, 5, 5, 310, 170);
+    for (let x = 17; x < 286; x += 24) {
+      pixel(ctx, x, 18.5, 13, 0.5, colors.parchmentDark);
+      pixel(ctx, x + 3, 170.5, 16, 0.5, colors.parchment);
+    }
   }
 
   // 繪製連續斜面管道，避免液體路徑呈現階梯狀。
   function drawChute(ctx, startX, startY, endX, endY, width) {
-    const distance = Math.hypot(endX - startX, endY - startY);
-    const steps = Math.ceil(distance / 2);
+    const steps = Math.max(1, Math.ceil(Math.hypot(endX - startX, endY - startY) * 2));
+    const layers = [[width + 2, 9, colors.ink], [width + 1, 7.5, colors.wood], [width - 1, 4.5, colors.woodDark]];
+    for (const [span, height, color] of layers) {
+      for (let step = 0; step <= steps; step++) {
+        const progress = step / steps;
+        const x = startX + (endX - startX) * progress;
+        const y = startY + (endY - startY) * progress;
+        pixel(ctx, x - span / 2, y - height / 2, span, height, color);
+      }
+    }
     for (let step = 0; step <= steps; step++) {
       const progress = step / steps;
       const x = startX + (endX - startX) * progress;
       const y = startY + (endY - startY) * progress;
-      pixel(ctx, x - width / 2 - 2, y - 6, width + 4, 12, colors.ink);
-      pixel(ctx, x - width / 2, y - 4, width, 8, colors.woodDark);
-      pixel(ctx, x - width / 2, y - 4, width, 2, colors.wood);
+      pixel(ctx, x - width / 2, y - 3.5, 0.75, 0.5, colors.parchmentDark);
     }
   }
 
@@ -70,10 +84,60 @@
     }
   }
 
+  // 用四分之一像素畫出金屬框的倒角、亮暗邊與鉚釘。
+  function detailFrame(ctx, x, y, width, height) {
+    pixel(ctx, x + 1, y + 1, width - 2, 0.5, colors.parchment);
+    pixel(ctx, x + 1, y + 1.5, 0.5, height - 3, colors.parchmentDark);
+    pixel(ctx, x + width - 1.5, y + 2, 0.5, height - 3, colors.ink);
+    pixel(ctx, x + 2, y + height - 1.5, width - 3, 0.5, colors.ink);
+    for (const dx of [2.5, width - 3.5]) {
+      for (const dy of [2.5, height - 3.5]) {
+        pixel(ctx, x + dx - 0.5, y + dy - 0.5, 2, 2, colors.ink);
+        pixel(ctx, x + dx, y + dy, 1, 1, colors.stone);
+        pixel(ctx, x + dx, y + dy + 0.5, 1, 0.25, colors.woodDark);
+      }
+    }
+  }
+
+  // 畫出透明冰晶切面與細裂紋，讓原有小人仍清楚可見。
+  function iceFacets(ctx, x, y, width, height) {
+    for (let row = 0; row < 3; row++) {
+      const left = x + 3 + row * width / 5;
+      const top = y + 4 + row * height / 5;
+      for (let step = 0; step < 6; step++) {
+        pixel(ctx, left + step * 0.75, top + step, 0.75, 1, colors.parchment);
+      }
+      pixel(ctx, left + 4, top + 6, 4, 0.5, colors.water);
+    }
+    pixel(ctx, x + 2, y + 3, 0.5, height - 7, colors.flower);
+    pixel(ctx, x + 3, y + 2, width / 3, 0.5, colors.flower);
+  }
+
+  // 繪製陷阱內壁、警示斜紋與底部尖齒。
+  function detailPit(ctx, x, y, width, height) {
+    detailFrame(ctx, x, y, width, height);
+    for (let step = 0; step < 5; step++) {
+      pixel(ctx, x + 9 + step, y + 9 + step * 4, width - 18 - step * 2, 0.5, colors.woodDark);
+    }
+    for (let mark = 0; mark < Math.floor((width - 10) / 7); mark++) {
+      pixel(ctx, x + 6 + mark * 7, y + 3.5, 3, 1, colors.gold);
+      pixel(ctx, x + 7 + mark * 7, y + 4.5, 3, 0.5, colors.gold);
+    }
+    for (let spike = 0; spike < Math.floor((width - 20) / 9); spike++) {
+      const tip = x + 13 + spike * 9;
+      pixel(ctx, tip, y + height - 9, 5, 3, colors.woodDark);
+      pixel(ctx, tip + 1, y + height - 11, 3, 2, colors.stone);
+      pixel(ctx, tip + 2, y + height - 12, 1, 2, colors.parchmentDark);
+    }
+  }
+
   // 在畫布上繪製像素矩形。
   function pixel(ctx, x, y, width, height, color) {
     ctx.fillStyle = color;
-    ctx.fillRect(Math.round(x), Math.round(y), Math.round(width), Math.round(height));
+    const left = Math.round(x * ART_SCALE) / ART_SCALE;
+    const top = Math.round(y * ART_SCALE) / ART_SCALE;
+    ctx.fillRect(left, top, Math.round((x + width) * ART_SCALE) / ART_SCALE - left,
+      Math.round((y + height) * ART_SCALE) / ART_SCALE - top);
   }
 
   // 繪製共用咖啡落點、怪物平台與下層組員及陷阱。
@@ -102,7 +166,6 @@
     drawPit(ctx, false);
     drawCoffeeRoute(ctx);
     if (game !== 'thaw' && game !== 'won') drawColdDetails(ctx, now);
-    drawRoomText(ctx);
   }
 
   // 繪製縮小的冰水儲槽，並保留與插銷相連的出口。
@@ -122,6 +185,12 @@
       }
     }
     pixel(ctx, 220, 22, 80, 5, colors.woodDark);
+    detailFrame(ctx, 220, 22, 80, 41);
+    pixel(ctx, 229, 31, 1, 21, colors.flower);
+    for (let mark = 0; mark < 4; mark++) {
+      pixel(ctx, 288, 34 + mark * 5, mark % 2 ? 2 : 4, 0.5, colors.woodDark);
+    }
+    if (!scene.iceReleased) iceFacets(ctx, 236, 37, 44, 16);
   }
 
   // 繪製第二關的咖啡槽、冰水導流槽、怪物平台與陷阱。
@@ -144,7 +213,6 @@
     drawSecondWaterRoute(ctx, scene);
 
     if (game !== 'thaw' && game !== 'won') drawColdDetails(ctx, now);
-    drawSecondRoomText(ctx);
   }
 
   // 繪製第三關的大魔王、咖啡暫存槽及四根插銷對應的路徑。
@@ -156,6 +224,7 @@
     pixel(ctx, 171, 132, 82, 40, colors.ink);
     pixel(ctx, 175, 136, 74, 32, colors.woodDark);
     pixel(ctx, 179, 140, 66, 24, colors.night);
+    detailPit(ctx, 171, 132, 82, 40);
     if (!scene.trapOpen) {
       pixel(ctx, 148, 113, 105, 11, colors.ink);
       pixel(ctx, 151, 115, 99, 5, colors.woodDark);
@@ -164,7 +233,6 @@
     drawThirdCoffeeRoute(ctx, scene);
     drawThirdWaterRoute(ctx);
     if (game !== 'thaw' && game !== 'won') drawColdDetails(ctx, now, 112);
-    drawThirdRoomText(ctx);
   }
 
   // 繪製玩家上方的咖啡暫存槽及通往底部出口的重力路徑。
@@ -186,8 +254,10 @@
     }
     if (coffeeHeight > 0) {
       pixel(ctx, 70, 111 - coffeeHeight, 39, coffeeHeight, colors.woodDark);
-      pixel(ctx, 72, 111 - coffeeHeight, 34, 2, colors.wood);
+      pixel(ctx, 72, 111 - coffeeHeight, 34, 1, colors.wood);
+      pixel(ctx, 74, 111.5 - coffeeHeight, 11, 0.5, colors.parchmentDark);
     }
+    detailFrame(ctx, 63, 94, 53, 28);
 
     drawChute(ctx, 110, 76, 184, 83, 7);
     drawChute(ctx, 184, 83, 146, 97, 7);
@@ -236,6 +306,21 @@
     pixel(ctx, x + 72, y + 25, 10, 23, colors.ink);
     pixel(ctx, x + 74, y + 28, 8, 17, colors.wood);
 
+    for (let fold = 0; fold < 5; fold++) {
+      pixel(ctx, x + 8 + fold * 12, y + 47, 1, 7, colors.roofDark);
+      pixel(ctx, x + 9 + fold * 12, y + 46, 0.5, 6, colors.wood);
+    }
+    pixel(ctx, x + 6, y + 18, 59, 0.75, colors.parchmentDark);
+    pixel(ctx, x + 7, y + 19, 0.75, 22, colors.wood);
+    pixel(ctx, x + 14, y + 23, 12, 1, colors.roofDark);
+    pixel(ctx, x + 47, y + 23, 12, 1, colors.roofDark);
+    pixel(ctx, x + 17, y + 27, 2, 1, colors.parchment);
+    pixel(ctx, x + 53, y + 27, 2, 1, colors.parchment);
+    pixel(ctx, x + 34, y + 9, 3, 5, colors.roofDark);
+    pixel(ctx, x + 35, y + 9, 1, 2, colors.flower);
+    for (const jewelX of [12, 32, 54]) pixel(ctx, x + jewelX, y + 11, 4, 0.75, colors.flower);
+    pixel(ctx, x + 31, y + 35, 12, 0.75, colors.woodDark);
+
     if (mode === 'belch') {
       pixel(ctx, x + 80, y + 3, 6, 6, colors.parchment);
       pixel(ctx, x + 87, y - 7, 5, 5, colors.parchmentDark);
@@ -258,25 +343,13 @@
       const sparkle = Math.floor(now / 120) % 4;
       pixel(ctx, x - 13, y + 21 + sparkle, 5, 5, colors.flower);
       pixel(ctx, x + 70, y + 35 - sparkle, 5, 5, colors.parchment);
+      iceFacets(ctx, x - 6, y + 7, 76, 53);
       if (mode === 'coffee-blocked') {
         pixel(ctx, x + 34, y + 20, 3, 17, colors.ink);
         pixel(ctx, x + 27, y + 33, 12, 3, colors.ink);
       }
     }
     ctx.restore();
-  }
-
-  // 標示第三關的咖啡暫存槽、冰水槽、大魔王、玩家與陷阱。
-  function drawThirdRoomText(ctx) {
-    ctx.textBaseline = 'top';
-    ctx.font = '12px sans-serif';
-    ctx.fillStyle = colors.ink;
-    ctx.fillText('咖啡', 34, 39);
-    ctx.fillText('冰水', 245, 29);
-    ctx.fillText('期末大魔王', 130, 17);
-    ctx.fillText('咖啡暫存區', 48, 80);
-    ctx.fillText('玩家', THIRD_PLAYER_CENTER_X - 12, 124);
-    ctx.fillText('陷阱', 256, 134);
   }
 
   // 繪製第三關咖啡流入暫存槽，或由底部出口落向玩家的動畫。
@@ -469,6 +542,14 @@
     pixel(ctx, 105, 57, 15, 4, colors.parchmentDark);
     pixel(ctx, 17, 22, 7, 42, colors.woodDark);
     pixel(ctx, 125, 22, 4, 40, colors.woodDark);
+    detailFrame(ctx, 17, 22, 112, 45);
+    pixel(ctx, 30, 34, 1, 20, colors.parchment);
+    pixel(ctx, 32, 34, 17, 0.5, colors.parchment);
+    for (let mark = 0; mark < 4; mark++) {
+      pixel(ctx, 114, 36 + mark * 5, mark % 2 ? 2 : 4, 0.5, colors.parchment);
+    }
+    detailFrame(ctx, 98, 54, 29, 30);
+    pixel(ctx, 106, 63, 0.5, 15, colors.parchmentDark);
   }
 
   // 以連續下坡的像素槽道連接咖啡出口、怪物平台與玩家。
@@ -529,6 +610,7 @@
       pixel(ctx, 157, 118, 72, 46, colors.woodDark);
       pixel(ctx, 161, 122, 64, 38, colors.night);
       pixel(ctx, 164, 158, 56, 2, colors.woodDark);
+      detailPit(ctx, 153, 114, 80, 54);
       return;
     }
 
@@ -536,6 +618,7 @@
     pixel(ctx, 212, 116, 70, 46, colors.woodDark);
     pixel(ctx, 216, 120, 62, 38, colors.night);
     pixel(ctx, 220, 158, 54, 2, colors.woodDark);
+    detailPit(ctx, 208, 112, 78, 54);
   }
 
   // 繪製組員腳邊的冰霜與飄動寒氣。
@@ -548,54 +631,35 @@
     pixel(ctx, centerX + 17, 119 + (1 - glint), 3, 8, colors.flower);
   }
 
-  // 繪製隔間標籤，不透露插銷的正確操作順序。
-  function drawRoomText(ctx) {
-    ctx.textBaseline = 'top';
-    ctx.font = '12px sans-serif';
-    ctx.fillStyle = colors.ink;
-    ctx.fillText('咖啡', 34, 39);
-    ctx.fillText('作業怪物', 174, 23);
-    ctx.fillText('玩家', PLAYER_CENTER_X - 12, PLAYER_LABEL_Y);
-    ctx.fillStyle = colors.parchment;
-    ctx.fillText('陷阱', 264, 126);
-  }
-
-  // 標示第二關的咖啡、冰水、玩家與陷阱。
-  function drawSecondRoomText(ctx) {
-    ctx.textBaseline = 'top';
-    ctx.font = '12px sans-serif';
-    ctx.fillStyle = colors.ink;
-    ctx.fillText('咖啡', 34, 39);
-    ctx.fillText('冰水', 245, 29);
-    ctx.fillText('作業怪物', 137, 22);
-    ctx.fillText('玩家', PLAYER_CENTER_X - 12, PLAYER_LABEL_Y);
-    ctx.fillStyle = colors.parchment;
-    ctx.fillText('陷阱', 211, 126);
-  }
 
   // 繪製粗金色插銷、深色輪廓與圓形拉環。
   function drawPin(ctx, pin, shift, shaking) {
-    const x = pin.x + shift;
-    const y = pin.y + shaking;
-    const shaft = pin.length;
-    pixel(ctx, x - 2, y - 5, shaft + 16, 10, colors.ink);
-    pixel(ctx, x, y - 3, shaft, 6, colors.gold);
-    pixel(ctx, x + 2, y - 2, shaft - 4, 2, colors.parchment);
-    pixel(ctx, x + 3, y + 1, shaft - 6, 2, colors.wood);
-    pixel(ctx, x + shaft - 2, y - 3, 5, 6, colors.gold);
+    const x = pin.x + shift, y = pin.y + shaking, shaft = pin.length;
+    pixel(ctx, x - 1, y - 3, shaft + 8, 6, colors.ink);
+    pixel(ctx, x, y - 2.25, shaft + 6, 4.5, colors.wood);
+    pixel(ctx, x, y - 1.75, shaft + 6, 3, colors.gold);
+    pixel(ctx, x + 1, y - 1.5, shaft - 1, 0.5, colors.flower);
+    pixel(ctx, x + 2, y + 1.25, shaft - 2, 0.5, colors.woodDark);
+    for (let notch = 4; notch < shaft - 2; notch += 6) {
+      pixel(ctx, x + notch, y - 1, 0.5, 2, colors.parchmentDark);
+    }
     drawRing(ctx, x + shaft + 7, y, colors.ink);
     drawRing(ctx, x + shaft + 7, y, colors.gold, true);
-    pixel(ctx, x + shaft + 5, y - 1, 4, 2, colors.parchmentDark);
+    pixel(ctx, x + shaft + 4, y - 3.5, 3, 0.5, colors.flower);
   }
 
   // 用像素方塊組成可辨識的圓形拉環。
   function drawRing(ctx, centerX, centerY, color, inner) {
-    const rows = inner
-      ? [[-3, 2, 4], [-1, 1, 6], [1, 1, 6], [3, 2, 4]]
-      : [[-5, 3, 4], [-3, 1, 8], [-1, 0, 10], [1, 0, 10], [3, 1, 8], [5, 3, 4]];
-    rows.forEach(function (row) {
-      pixel(ctx, centerX - 5 + row[1], centerY + row[0], row[2], 1, color);
-    });
+    const radius = inner ? 4.75 : 5.5, hole = inner ? 3.25 : 2.5;
+    for (let y = -5.5; y <= 5.5; y += 0.25) {
+      const outer = Math.floor(Math.sqrt(Math.max(0, radius * radius - y * y)) * 4) / 4;
+      if (!outer) continue;
+      const opening = Math.abs(y) < hole ? Math.ceil(Math.sqrt(hole * hole - y * y) * 4) / 4 : 0;
+      if (opening) {
+        pixel(ctx, centerX - outer, centerY + y, outer - opening, 0.25, color);
+        pixel(ctx, centerX + opening, centerY + y, outer - opening, 0.25, color);
+      } else pixel(ctx, centerX - outer, centerY + y, outer * 2, 0.25, color);
+    }
   }
 
   // 依動畫階段繪製攔咖啡、喝咖啡、結冰或跌入陷阱的怪物。
@@ -615,6 +679,13 @@
     pixel(ctx, x + 28, y, 8, 5, colors.roof);
     pixel(ctx, x + 5, y + 39, 12, 6, colors.woodDark);
     pixel(ctx, x + 29, y + 39, 12, 6, colors.woodDark);
+
+    pixel(ctx, x + 5, y + 9, 32, 0.5, colors.flower);
+    pixel(ctx, x + 5, y + 10, 0.5, 20, colors.parchmentDark);
+    for (let line = 0; line < 3; line++) pixel(ctx, x + 9, y + 11.5 + line * 2, 19 - line * 4, 0.5, colors.parchmentDark);
+    pixel(ctx, x + 7, y + 16, 2, 0.5, colors.flower);
+    pixel(ctx, x + 29, y + 16, 2, 0.5, colors.flower);
+    pixel(ctx, x + 15, y + 30 - gulp, 12, 0.5, colors.roofDark);
 
     if (mode === 'drinking') {
       pixel(ctx, x - 12, y + 20 - gulp, 12, 14, colors.ink);
@@ -640,6 +711,7 @@
       const sparkle = Math.floor(now / 140) % 3;
       pixel(ctx, x - 11, y + 13 + sparkle, 4, 4, colors.flower);
       pixel(ctx, x + 47, y + 24 - sparkle, 4, 4, colors.parchment);
+      iceFacets(ctx, x - 3, y + 6, 46, 37);
       if (mode === 'coffee-blocked') {
         pixel(ctx, x + 18, y + 13, 2, 14, colors.ink);
         pixel(ctx, x + 12, y + 24, 10, 2, colors.ink);
@@ -680,6 +752,7 @@
     pixel(ctx, left + 1, top + 4, 2, height - 8, colors.water);
     pixel(ctx, left + width - 3, top + 4, 2, height - 8, colors.water);
     pixel(ctx, left + 4, top + height - 2, width - 8, 2, colors.parchment);
+    iceFacets(ctx, left + 2, top + 2, width - 4, height - 4);
     ctx.globalAlpha = 0.92 * amount;
     pixel(ctx, left + 6, top + 2, 13, 2, colors.flower);
     pixel(ctx, left + 4, top + 5, 2, 10, colors.flower);
@@ -771,7 +844,9 @@
           '</div>' +
         '</section>' +
         '<section class="deadline-play-area" hidden>' +
-          '<canvas class="deadline-board" width="320" height="240" tabindex="0" aria-label="像素拔插銷解謎場景，點擊金色圓環插銷操作"></canvas>' +
+          '<div class="deadline-label-rail" data-scene-labels aria-label="上層場景標籤"></div>' +
+          '<canvas class="deadline-board" width="1280" height="960" tabindex="0" aria-label="像素拔插銷解謎場景，點擊金色圓環插銷操作"></canvas>' +
+          '<div class="deadline-label-rail" data-lower-labels aria-label="下層場景標籤"></div>' +
           '<p class="deadline-status" role="status" aria-live="polite"></p>' +
           '<div class="deadline-controls" aria-label="插銷操作">' +
             '<button type="button" data-pin="coffee">左側插銷</button>' +
@@ -794,8 +869,12 @@
     const canvas = el.querySelector('.deadline-board');
     const displayCtx = canvas.getContext('2d');
     const renderCanvas = document.createElement('canvas');
-    renderCanvas.width = 320;
-    renderCanvas.height = 240;
+    renderCanvas.width = BOARD_WIDTH * ART_SCALE;
+    renderCanvas.height = BOARD_HEIGHT * ART_SCALE;
+    canvas.style.width = '100%';
+    canvas.style.height = 'auto';
+    canvas.style.maxWidth = '100%';
+    canvas.style.imageRendering = 'pixelated';
     const ctx = renderCanvas.getContext('2d');
     if (!ctx || !displayCtx) throw new Error('瀏覽器無法建立 2D 畫布。');
     ctx.imageSmoothingEnabled = false;
@@ -831,6 +910,18 @@
     let celebrationStarted = 0;
     const pulled = { coffee: false, trap: false, ice: false, outlet: false };
 
+    // 場景名稱移到畫布外，手機仍保持可讀字級與自動換行。
+    function labelRail(selector, labels) {
+      const rail = el.querySelector(selector);
+      rail.style.cssText = 'display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:4px 0;font-size:12px;line-height:1.5;font-weight:700;text-align:center;color:#3B2615';
+      rail.replaceChildren(...labels.map(text => {
+        const label = document.createElement('span');
+        label.textContent = text;
+        label.style.cssText = 'padding:4px 2px;background:#F6E7C1;border:1px solid #6B3F24;overflow-wrap:anywhere';
+        return label;
+      }));
+    }
+
     // 更新遊戲提示文字。
     function showStatus(text) {
       status.textContent = text;
@@ -857,6 +948,8 @@
     function selectLevel(level) {
       if (level !== 1 && level !== 2 && level !== 3) return;
       selectedLevel = level;
+      labelRail('[data-scene-labels]', ['咖啡槽', level === 3 ? '期末大魔王' : '作業怪物', level === 1 ? '拉環插銷' : '冰水槽']);
+      labelRail('[data-lower-labels]', [level === 3 ? '咖啡暫存槽' : '咖啡導流槽', '組員・冰牆／安全槽', '陷阱']);
       levelSelect.hidden = true;
       playArea.hidden = false;
       heading.textContent = level === 1
@@ -1028,7 +1121,7 @@
     // 將畫布點擊座標對應到所選關卡的金色拉環。
     function clickBoard(event) {
       const bounds = canvas.getBoundingClientRect();
-      const x = (event.clientX - bounds.left) * canvas.width / bounds.width;
+      const x = (event.clientX - bounds.left) * BOARD_WIDTH / bounds.width;
       const y = (event.clientY - bounds.top) * 180 / bounds.height;
       const trapPin = selectedLevel === 2
         ? pins.levelTwoTrap
@@ -1385,7 +1478,9 @@
         }
       }
 
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, renderCanvas.width, renderCanvas.height);
+      ctx.setTransform(ART_SCALE, 0, 0, ART_SCALE, 0, 0);
       ctx.imageSmoothingEnabled = false;
       const scene = selectedLevel === 2
         ? { level: 2, iceReleased, iceProgress, monsterFrozen, monsterCleared, monsterEscaped, trapOpen: pulled.trap }
@@ -1421,8 +1516,11 @@
         drawFinalCelebration(ctx, now - celebrationStarted, THIRD_PLAYER_CENTER_X);
       }
       ctx.restore();
-      drawMembers(ctx, now, state, iceAmount, memberShake, memberJump, freezeImpact,
-        selectedLevel === 3 ? THIRD_PLAYER_CENTER_X : PLAYER_CENTER_X);
+      const memberX = selectedLevel === 3 ? THIRD_PLAYER_CENTER_X : PLAYER_CENTER_X;
+      pixel(ctx, memberX - 29, 230, 58, 5, colors.ink);
+      pixel(ctx, memberX - 27, 230.75, 54, 2, colors.wood);
+      pixel(ctx, memberX - 25, 231, 50, 0.5, colors.parchmentDark);
+      drawMembers(ctx, now, state, iceAmount, memberShake, memberJump, freezeImpact, memberX);
       displayCtx.clearRect(0, 0, canvas.width, canvas.height);
       displayCtx.imageSmoothingEnabled = false;
       displayCtx.drawImage(renderCanvas, 0, 0, canvas.width, canvas.height);
