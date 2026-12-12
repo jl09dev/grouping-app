@@ -1075,6 +1075,9 @@
     '.deadline-game .deadline-status.dg-bubble{position:relative;margin:0;min-height:3em;padding:8px 10px;background:#fff8e2;border:2px solid var(--dg-ink);line-height:1.5}',
     '.deadline-game .dg-bubble.is-hint{background:#FFF0B8;animation:dg-flash .4s steps(2) 2}',
     '.deadline-game .deadline-controls.dg-pins{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:0}',
+    '.deadline-game .deadline-controls.dg-pins.is-many{grid-template-columns:repeat(auto-fit,minmax(104px,1fr))}',
+    '.deadline-game .dg-pins.is-many button.dg-pin .dg-ico{display:none}',
+    '.deadline-game button.dg-pin span{white-space:nowrap}',
     '.deadline-game button.dg-pin{display:flex;align-items:center;gap:8px;min-height:48px;padding:6px 10px;background:var(--dg-gold);color:var(--dg-ink);border:2px solid var(--dg-ink);box-shadow:inset 0 -4px 0 #E0A93A,0 3px 0 var(--dg-ink);font-weight:700;cursor:pointer}',
     '.deadline-game button.dg-pin b{display:grid;place-items:center;width:24px;height:24px;background:var(--dg-ink);color:var(--dg-gold)}',
     '.deadline-game button.dg-pin .dg-ico{width:22px;height:22px;margin-left:auto}',
@@ -1354,9 +1357,17 @@
         button.type = 'button';
         button.className = 'dg-pin';
         button.dataset.pin = String(pin.id);
-        button.innerHTML = '<b>' + pin.id + '</b><span>拔 ' + pin.id + ' 號插銷</span>' + icon('pin');
+        button.setAttribute('aria-label', '拔 ' + pin.id + ' 號插銷');
+        button.innerHTML = '<b>' + pin.id + '</b><span>' + pinLabel(pin.id, false) + '</span>' + icon('pin');
         return button;
       }));
+      controls.classList.toggle('is-many', world.pins.length > 4);
+    }
+
+    // 插銷按鈕上的字；插銷超過四根時改用短字，按鈕才排得下。
+    function pinLabel(id, pulled) {
+      if (world.pins.length > 4) return pulled ? '已拔出' : '拔出';
+      return pulled ? id + ' 號已拔出' : '拔 ' + id + ' 號插銷';
     }
 
     // 設定按鈕可否操作。
@@ -1366,7 +1377,8 @@
         const pin = world.pins.find(item => item.id === Number(button.dataset.pin));
         const pulled = !pin || pin.state !== 'in';
         button.disabled = !playing || pulled;
-        button.querySelector('span').textContent = pulled ? pin.id + ' 號已拔出' : '拔 ' + pin.id + ' 號插銷';
+        button.querySelector('span').textContent = pinLabel(pin.id, pulled);
+        button.setAttribute('aria-label', pulled ? pin.id + ' 號已拔出' : '拔 ' + pin.id + ' 號插銷');
       }
       nextLevel.hidden = rewardPending || !world || world.result !== 'won' || level.id >= LEVELS.length;
       for (const button of el.querySelectorAll('[data-retry], [data-menu]')) button.disabled = rewardPending;
