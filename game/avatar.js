@@ -14363,6 +14363,45 @@
     return canvas;
   }
 
+  // 側面換整套衣服：腰以上用上衣、腰以下用褲裙、腳上用鞋子的款式，依雙腳位置對齊後貼上。
+  function withSideOutfit(canvas, labels, role, {upperRole, lowerRole, shoesRole}, facing, upperColor, lowerColor) {
+    const waist = 88, ctx = canvas.getContext('2d');
+    const image = ctx.getImageData(0, 0, 128, 128), data = image.data;
+    const feetX = mask => {
+      let sum = 0, count = 0;
+      for (let y = 96; y < 116; y++) for (let x = 0; x < 128; x++) if (mask[y * 128 + x] === 4) { sum += x; count++; }
+      return count ? sum / count : 64;
+    };
+    const baseFeet = feetX(labels), swapUpper = upperRole !== role, swapLower = lowerRole !== role, swapShoes = shoesRole !== role;
+    for (let i = 0; i < labels.length; i++) {
+      const y = Math.floor(i / 128), kind = labels[i];
+      if ((kind === 2 && (y < waist ? swapUpper : swapLower)) || (swapLower && y >= waist && kind === 3) || (swapShoes && y >= 96 && kind === 4)) {
+        data[i * 4 + 3] = 0; labels[i] = 0;
+      }
+    }
+    const paint = (donorRole, from, to, kinds, palette) => {
+      const donorLabels = decodeMask(pixellabTurnMasks[donorRole][facing]);
+      const donor = tintSideArt(decodeLayer(pixellabTurnArt[donorRole][facing]), palette, maskData(donorLabels, 2))
+        .getContext('2d').getImageData(0, 0, 128, 128).data;
+      const shift = Math.round(baseFeet - feetX(donorLabels));
+      for (let y = from; y < to; y++) {
+        for (let x = 0; x < 128; x++) {
+          const i = y * 128 + x, target = i + shift, kind = donorLabels[i];
+          if (x + shift < 0 || x + shift > 127 || !kinds.includes(kind) || !donor[i * 4 + 3]) continue;
+          if (kind === 3 && y < 76) continue;
+          if (labels[target] === 1 && data[target * 4 + 3]) continue;
+          data.set(donor.subarray(i * 4, i * 4 + 4), target * 4);
+          labels[target] = kind;
+        }
+      }
+    };
+    if (swapShoes) paint(shoesRole, 96, 128, [4]);
+    if (swapLower) paint(lowerRole, waist, 128, [2, 3], lowerColor);
+    if (swapUpper) paint(upperRole, 60, waist, [2, 3], upperColor);
+    ctx.putImageData(image, 0, 0);
+    return canvas;
+  }
+
   function pixellabTurn(avatar) {
     const item = itemById.get(avatar.outfit);
     if (item?.lookRole === avatar.role && item.lookPair === avatar.hair && pixellabWardrobeArt[item.id]) {
@@ -14370,7 +14409,12 @@
     }
     const role = wardrobeRole(avatar.wardrobe, avatar.role), parts = selectedAvatarParts(avatar);
     const outfitRole = (parts.outer || parts.dress || parts.top)?.split('-')[0];
-    const hasAlternateClothes = outfitRole && outfitRole !== role && pixellabTurnArt[outfitRole];
+    const lowerPick = (parts.dress || parts.bottom)?.split('-')[0] || outfitRole;
+    const upperRole = outfitRole && pixellabTurnArt[outfitRole] ? outfitRole : role;
+    const lowerRole = lowerPick && pixellabTurnArt[lowerPick] ? lowerPick : role;
+    const shoesPick = parts.shoes?.split('-')[0];
+    const shoesRole = shoesPick && pixellabTurnArt[shoesPick] ? shoesPick : role;
+    const hasAlternateClothes = upperRole !== role || lowerRole !== role || shoesRole !== role;
     const hairRole = parts.hair?.split('-')[0];
     const hasAlternateHair = hairRole && hairRole !== role && pixellabTurnArt[hairRole];
     const defaultLook = isRoleDefaultLook(avatar);
@@ -14383,12 +14427,14 @@
     const skinPalette = skinColor ? {main: hex(skinColor), dark: hex(skinColor.map(c => c * .76))} : null;
     const key = JSON.stringify([role, parts, avatar.outfitColor, avatar.hat, avatar.acc]);
     if (pixellabTurnSprites.has(key)) return pixellabTurnSprites.get(key);
+    const upperColor = outfitColors[avatar.outfitColor || parts.colors?.outer || parts.colors?.dress || parts.colors?.top];
+    const lowerColor = outfitColors[avatar.outfitColor || parts.colors?.dress || parts.colors?.bottom];
     const art = pixellabTurnArt[role], masks = pixellabTurnMasks[role];
     const build = facing => {
       const labels = decodeMask(masks[facing]);
       let canvas = decodeLayer(art[facing]);
       if (hasAlternateClothes) {
-        canvas = withDirectionalPart(canvas, labels, outfitRole, facing, clothColor, 2, 69, 102);
+        canvas = withSideOutfit(canvas, labels, role, {upperRole, lowerRole, shoesRole}, facing, upperColor, lowerColor);
       }
       if (hasAlternateHair) {
         canvas = withDirectionalPart(canvas, labels, hairRole, facing, hairColor, 1, 15, 77);

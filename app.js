@@ -343,6 +343,7 @@ async function setStreetCheck(index,checked) {
   if(!step)return false;
   const task=work.rows.find(row=>row.id===step.taskId);
   if(!task||task.delivered_at)throw new Error('已交付的任務不能修改待辦');
+  if(task.assignee_id!==flow.user.id&&!task.assignee_id?.startsWith('fake-'))throw new Error('只有這項任務的負責人能勾待辦');
   const id=step.taskId+'-'+step.stepIndex;
   if(checked){
     try{await Store.insert('todo_checks',{id,task_id:step.taskId,step_index:step.stepIndex,checked_by:flow.user.id,checked_at:new Date().toISOString()});}
@@ -365,7 +366,6 @@ function renderTasks(){
     void watchWork(flow.member.group_id).catch(showFlowError);return;
   }
   if(!work.ready)return;
-  if(showIcebreaker(el,group))return;
   if(!street){
     street=window.mountStreet(el,{
       state:()=>({stage:state.currentStage,step:state.step,meetingDone:state.meetingDone,members:members(),
@@ -1114,7 +1114,7 @@ function render() {
   tabs.forEach(([id]) => document.getElementById(id).hidden=id!==tab);
   document.querySelector('#step').textContent = `步驟 ${tabs.findIndex(([id])=>id===current)+1} / 4`;
   document.querySelector('#title').textContent = {quiz:'團隊角色測驗',group:'互補分組',chat:'組員聊天',tasks:'分組小鎮街道',avatar:'捏你的小人'}[tab];
-  document.querySelector('nav').innerHTML = (isTeacher() ? tabs.filter(([id])=>id==='group') : tabs).map(([id,label,symbol]) => `<a href="#${id}" class="${id===current?'active':''}" ${id===current?'aria-current="page"':''}>${icon(symbol)}<span>${label}</span></a>`).join('');
+  document.querySelector('nav').innerHTML = (isTeacher() ? tabs.filter(([id])=>id==='group') : tabs.filter(([id])=>id!=='quiz'||!flow.member?.ready||current==='quiz')).map(([id,label,symbol]) => `<a href="#${id}" class="${id===current?'active':''}" ${id===current?'aria-current="page"':''}>${icon(symbol)}<span>${label}</span></a>`).join('');
   renderQuiz();
   renderGroup();
   renderAvatar(tab);
