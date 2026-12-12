@@ -903,17 +903,26 @@ async function insertClass(fields) {
   }
   throw new Error('暫時無法產生班級代碼，再試一次');
 }
-// 學生測試入口：輸入測試代碼後，以訪客身分進入一個已有假同學準備好的新班級。
-const TEST_ENTRY_CODE = 'TEST', TEST_FAKE_COUNT = 9, TEST_GROUP_COUNT = 2;
+// 學生測試入口：TEST 從測驗開始；GROUP 自動作答並直接分好組。兩者都以訪客身分進入一個有假同學的新班級。
+const TEST_ENTRY_CODES = {TEST:'quiz', GROUP:'grouped'}, TEST_FAKE_COUNT = 9, TEST_GROUP_COUNT = 2;
 async function enterTestClass() {
-  const code = document.querySelector('#test-code').value.trim().toUpperCase();
-  if (code !== TEST_ENTRY_CODE) throw new Error('測試代碼不正確');
+  const mode = TEST_ENTRY_CODES[document.querySelector('#test-code').value.trim().toUpperCase()];
+  if (!mode) throw new Error('測試代碼不正確');
+  const submit = document.querySelector('[data-flow="test"] button');
+  submit.disabled = true; submit.textContent = '正在建立測試班級⋯';
+  try { await createTestClass(mode); }
+  finally { if (submit.isConnected) { submit.disabled = false; submit.textContent = '進入測試班級'; } }
+}
+// 先以自己為老師建班，加入自己與已準備的假同學，最後把老師換成虛擬帳號，自己就只是學生。
+async function createTestClass(mode) {
   sessionStorage.removeItem('ga_pending_code');
   flow.user = await Store.signIn('測試學生');
-  // 先以自己為老師建班，加入自己與假同學，最後把老師換成虛擬帳號，自己就只是學生。
   const classroom = await insertClass({name:'測試班級',class_size:TEST_FAKE_COUNT+1,group_count:TEST_GROUP_COUNT,demo_fill:true});
+  // GROUP 模式用固定答案作答並準備好，回到一般流程後人數到齊就會自動分組。
+  const answers = mode === 'grouped' ? questions.map((question,index) => index % question.options.length) : [];
+  const myRoles = answers.length ? scoreQuiz(answers).myRoles : [];
   await Store.insert('class_members',{id:classroom.id+':'+flow.user.id,class_id:classroom.id,user_id:flow.user.id,
-    answers:[],roles:[],primary_role:null,ready:false,group_id:null,avatar:{...window.DEFAULT_AVATAR},coins:0});
+    answers,roles:myRoles,primary_role:myRoles[0] || null,ready:answers.length>0,group_id:null,avatar:{...window.DEFAULT_AVATAR},coins:0});
   for (let index=0; index<TEST_FAKE_COUNT; index++) {
     const student = students[index % students.length];
     await Store.insert('class_members',{class_id:classroom.id,user_id:`fake-${classroom.id}-${index}`,
@@ -921,7 +930,7 @@ async function enterTestClass() {
       avatar:{...window.DEFAULT_AVATAR},coins:0});
   }
   await Store.update('classes',classroom.id,{teacher_id:'test-teacher'});
-  // 交給一般流程恢復班級；自己按「準備分組」後人數到齊，就會自動分組。
+  // 交給一般流程恢復班級；TEST 模式在自己按「準備分組」後人數到齊，就會自動分組。
   sessionStorage.setItem('ga_active_class_'+flow.user.id, classroom.id);
   await restoreFlow();
 }
