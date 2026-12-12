@@ -94,6 +94,69 @@
       ],
       goal: 0.3,
       hint: '熔漿、冰水、閘門、最後才是大魔王頭上的課本。'
+    },
+    {
+      id: 4,
+      title: '第四關：冰水泡咖啡',
+      intro: '咖啡太少，不夠你喝飽。右上那桶冰水倒進咖啡裡，可以一起泡成咖啡。',
+      walls: [[25, 2, 25, 7], [26, 12, 36, 12], [12, 8, 12, 27], [25, 12, 25, 19]],
+      liquids: [[WATER, 26, 3, 36, 11], [COFFEE, 13, 8, 24, 11]],
+      pins: [
+        { id: 1, axis: 'v', at: 25, from: 8, to: 11, pull: 'up' },
+        { id: 2, axis: 'h', at: 12, from: 13, to: 24, pull: 'left' },
+        { id: 3, axis: 'v', at: 25, from: 20, to: 27, pull: 'down' },
+        { id: 4, axis: 'h', at: 17, from: 26, to: 36, pull: 'right' }
+      ],
+      books: [{ c: 29, r: 14, w: 4, h: 3 }],
+      monsters: [{ c: 30, r: 25, kind: 'homework' }],
+      humans: [{ c: 17, r: 25, who: 'me' }],
+      goal: 1.2,
+      mix: true,
+      hint: '先把冰水倒進咖啡桶泡開，再放咖啡下來。課本壓住怪物就好，下面那扇門不用開。'
+    },
+    {
+      id: 5,
+      title: '第五關：樓上的我',
+      intro: '你被困在左上的平台，作業怪物在樓下等著。冰水、熔漿、咖啡排成一排。',
+      walls: [[10, 2, 10, 11], [11, 2, 11, 9], [17, 2, 17, 9], [18, 5, 18, 9], [25, 5, 25, 9], [26, 5, 26, 11]],
+      liquids: [[WATER, 12, 3, 16, 8], [LAVA, 19, 6, 24, 8], [COFFEE, 27, 6, 36, 10]],
+      pins: [
+        { id: 1, axis: 'h', at: 11, from: 3, to: 9, pull: 'left' },
+        { id: 2, axis: 'h', at: 9, from: 12, to: 16, pull: 'right', ring: 17 },
+        { id: 3, axis: 'h', at: 9, from: 19, to: 24, pull: 'right', ring: 25 },
+        { id: 4, axis: 'h', at: 11, from: 27, to: 36, pull: 'right' }
+      ],
+      books: [],
+      monsters: [{ c: 20, r: 25, kind: 'homework' }],
+      humans: [{ c: 5, r: 8, who: 'me' }],
+      goal: 0.3,
+      hint: '先放冰水鋪在地上，再倒熔漿燒掉怪物順便冷卻成石頭，然後才放你下來，最後放咖啡。'
+    },
+    {
+      id: 6,
+      title: '第六關：期末總決戰',
+      intro: '五根插銷、兩隻怪物、咖啡又不夠。你和組員要撐到最後一關。',
+      walls: [[12, 2, 12, 19], [13, 5, 13, 10], [20, 2, 20, 4], [20, 10, 25, 10], [26, 2, 26, 27], [28, 2, 28, 7]],
+      liquids: [[COFFEE, 14, 6, 19, 9], [WATER, 21, 3, 25, 9], [LAVA, 29, 4, 36, 6]],
+      pins: [
+        { id: 1, axis: 'v', at: 12, from: 20, to: 27, pull: 'up' },
+        { id: 2, axis: 'h', at: 15, from: 13, to: 25, pull: 'right', ring: 26 },
+        { id: 3, axis: 'h', at: 7, from: 29, to: 36, pull: 'right' },
+        { id: 4, axis: 'v', at: 20, from: 5, to: 9, pull: 'up' },
+        { id: 5, axis: 'h', at: 10, from: 14, to: 19, pull: 'left', ring: 13 }
+      ],
+      books: [{ c: 17, r: 12, w: 4, h: 3 }],
+      monsters: [
+        { c: 18, r: 25, kind: 'homework' },
+        { c: 31, r: 24, kind: 'boss' }
+      ],
+      humans: [
+        { c: 4, r: 25, who: 'me' },
+        { c: 8, r: 25, who: 'mate' }
+      ],
+      goal: 1.2,
+      mix: true,
+      hint: '熔漿燒大魔王、課本壓作業怪物、冰水泡進咖啡再放下來，左邊的閘門留到最後。'
     }
   ];
 
@@ -511,6 +574,18 @@
     return count;
   }
 
+  // 可以泡成咖啡的冰水量：只有標記 mix 的關卡、且還有咖啡時才算。
+  function mixableWater(world) {
+    if (!world.def.mix) return 0;
+    let coffee = 0;
+    let water = 0;
+    for (let i = 0; i < world.grid.length; i++) {
+      if (world.grid[i] === COFFEE) coffee++;
+      else if (world.grid[i] === WATER) water++;
+    }
+    return coffee ? water : 0;
+  }
+
   // 推進整個世界一個時間步，並判定輸贏。
   function stepWorld(world) {
     if (world.result) {
@@ -544,7 +619,7 @@
       finish(world, 'won', 'all-safe');
       return;
     }
-    if (world.quiet >= 40 && world.drank + coffeeLeft(world) < world.coffeeGoal) {
+    if (world.quiet >= 40 && world.drank + coffeeLeft(world) + mixableWater(world) < world.coffeeGoal) {
       finish(world, 'lost', 'no-coffee');
       return;
     }
@@ -599,7 +674,10 @@
   const DECOR = {
     1: [{ type: 'window', c: 6, r: 5 }, { type: 'board', c: 9, r: 13 }, { type: 'clock', c: 30, r: 15 }],
     2: [{ type: 'clock', c: 16, r: 3 }, { type: 'window', c: 12, r: 18 }, { type: 'poster', c: 33, r: 17 }],
-    3: [{ type: 'board', c: 6, r: 17 }, { type: 'clock', c: 22, r: 3 }, { type: 'window', c: 21, r: 17 }]
+    3: [{ type: 'board', c: 6, r: 17 }, { type: 'clock', c: 22, r: 3 }, { type: 'window', c: 21, r: 17 }],
+    4: [{ type: 'window', c: 5, r: 5 }, { type: 'board', c: 5, r: 16 }, { type: 'poster', c: 33, r: 20 }],
+    5: [{ type: 'board', c: 5, r: 17 }, { type: 'clock', c: 14, r: 14 }, { type: 'window', c: 30, r: 16 }],
+    6: [{ type: 'window', c: 5, r: 5 }, { type: 'board', c: 5, r: 15 }, { type: 'clock', c: 31, r: 12 }]
   };
 
   // 畫一個實心像素方塊。
@@ -909,13 +987,24 @@
     outfitColor: 'peach', hat: 'hat-none', acc: 'acc-book', shoes: 'shoes-default'
   };
 
+  // 每一關過關時的說明。
+  const WIN_TEXT = {
+    1: '課本壓扁作業怪物，熱咖啡送到了！',
+    2: '熔漿冷卻成石頭，咖啡平安送達！',
+    3: '大魔王被封印，全組喝到熱咖啡！',
+    4: '冰水泡成一大桶咖啡，你喝得飽飽的！',
+    5: '熔漿燒掉怪物又變成石頭，你平安下樓喝到咖啡！',
+    6: '期末總決戰勝利，全組喝飽咖啡交報告！'
+  };
+
   // 失敗原因對應的好笑說明。
-  function loseText(reason) {
+  function loseText(reason, def) {
     const parts = reason.split(':');
     const who = parts[1] === 'mate' ? '組員' : '你';
     if (parts[0] === 'caught') return '作業怪物把' + who + '抓去趕報告了！怪物還在的時候別打開閘門。';
     if (parts[0] === 'burned') return who + '被 Deadline 熔漿燙到冒煙！先讓冰水把熔漿冷卻成石頭。';
     if (parts[0] === 'crushed') return '課本砸到' + who + '的頭，眼冒金星……';
+    if (parts[0] === 'no-coffee' && def && def.mix) return '咖啡不夠大家喝，小人冷到變成冰塊。先把冰水倒進咖啡裡泡開再放下來。';
     if (parts[0] === 'no-coffee') return '咖啡全被熔漿蒸發了，小人冷到變成冰塊。熔漿要先處理掉。';
     if (parts[0] === 'stuck-monster') return '插銷拔完了，作業怪物還在，大家只好通宵趕工。';
     return '咖啡沒流到身邊，小人冷到變成冰塊了。';
@@ -1427,9 +1516,7 @@
       }
       if (destroyed) return;
       rewardPending = false;
-      const done = completed === 1
-        ? '課本壓扁作業怪物，熱咖啡送到了！'
-        : (completed === 2 ? '熔漿冷卻成石頭，咖啡平安送達！' : '大魔王被封印，全組喝到熱咖啡！');
+      const done = WIN_TEXT[completed] || WIN_TEXT[1];
       showStatus(amount > 0
         ? '+' + amount + ' 金幣：' + done
         : '過關！' + done + '今天的小遊戲金幣已領完。');
@@ -1602,7 +1689,7 @@
       } else if (world.result === 'lost' && elapsed >= 30) {
         endShown = 'lost';
         failures++;
-        const text = loseText(world.reason);
+        const text = loseText(world.reason, level);
         showStatus(text);
         showResult(false, text);
       }
