@@ -1141,6 +1141,7 @@
                 '<div class="deadline-end-controls dg-actions">' +
                   '<button type="button" class="dg-btn" data-menu>' + icon('menu') + '選單</button>' +
                   '<button type="button" class="dg-btn" data-retry>' + icon('retry') + '再玩一次</button>' +
+                  '<button type="button" class="dg-btn is-main" data-hint-retry hidden>' + icon('hint') + '看提示</button>' +
                   '<button type="button" class="dg-btn is-main" data-next-level hidden>下一關' + icon('next') + '</button>' +
                 '</div>' +
               '</div>' +
@@ -1176,6 +1177,7 @@
     const resultText = el.querySelector('[data-result-text]');
     const nextLevel = el.querySelector('[data-next-level]');
     const hintButton = el.querySelector('[data-hint]');
+    const hintRetry = el.querySelector('[data-hint-retry]');
     const backdrop = document.createElement('canvas');
     backdrop.width = canvas.width;
     backdrop.height = canvas.height;
@@ -1279,6 +1281,7 @@
       nextLevel.hidden = rewardPending || !world || world.result !== 'won' || level.id >= LEVELS.length;
       for (const button of el.querySelectorAll('[data-retry], [data-menu]')) button.disabled = rewardPending;
       hintButton.disabled = !playing;
+      hintRetry.hidden = !world || world.result !== 'lost';
     }
 
     // 更新頂部狀態列：咖啡量表和剩下的作業怪物。
@@ -1399,7 +1402,7 @@
       }
       resultText.innerHTML = text;
       updateControls();
-      const focusTarget = won && !nextLevel.hidden ? nextLevel : result.querySelector('[data-retry]');
+      const focusTarget = won && !nextLevel.hidden ? nextLevel : result.querySelector(won ? '[data-retry]' : '[data-hint-retry]');
       if (focusTarget && !focusTarget.disabled) focusTarget.focus({ preventScroll: true });
     }
 
@@ -1600,7 +1603,7 @@
         failures++;
         const text = loseText(world.reason);
         showStatus(text);
-        showResult(false, text + '<br>想不出來可以按燈泡看提示。');
+        showResult(false, text);
       }
     }
 
@@ -1667,6 +1670,10 @@
       }
       else if (button.hasAttribute('data-next-level')) selectLevel(level.id + 1, true);
       else if (button.hasAttribute('data-hint')) showHint();
+      else if (button.hasAttribute('data-hint-retry')) {
+        selectLevel(level.id, false);
+        showHint();
+      }
       else if (button.hasAttribute('data-menu')) showLevelMenu();
     }
 
