@@ -501,8 +501,8 @@
       const {goal,deliverable,meeting} = window.STAGE_GUIDES[state.stage];
       panel.innerHTML = `<header class="row"><h2>任務告示牌｜${zones[chapter()].name}</h2><button class="btn-ghost" data-street="back">返回</button></header>
         <p>這階段的目標：${api.esc(goal)}</p><p>要交接的成果：${api.esc(deliverable)}</p><p>已完成 ${completed} / ${total}</p>
-        ${groups.map(({task,steps})=>`<div class="section-gap"><h3>${api.esc(task.name)}</h3><p>負責人：${api.esc(state.members.find(member=>member.id===state.assignments[task.id])?.name || '未認領')}${task.delivered_at?' · 已交付':''}</p>
-          ${steps.map(step=>`<label class="todo"><input type="checkbox" data-street-check="${step.index}" ${(pendingChecks.has(step.index)?pendingChecks.get(step.index):step.checked)?'checked':''} ${task.delivered_at||pendingChecks.has(step.index)?'disabled':''}><span>${api.esc(step.text)}</span></label>`).join('')}</div>`).join('')}
+        ${groups.map(({task,steps})=>{const owner=state.assignments[task.id],canCheck=owner==='me'||String(owner).startsWith('fake-');return `<div class="section-gap"><h3>${api.esc(task.name)}</h3><p>負責人：${api.esc(state.members.find(member=>member.id===owner)?.name || '未認領')}${task.delivered_at?' · 已交付':canCheck?'':' · 只有負責人能勾'}</p>
+          ${steps.map(step=>`<label class="todo"><input type="checkbox" data-street-check="${step.index}" ${(pendingChecks.has(step.index)?pendingChecks.get(step.index):step.checked)?'checked':''} ${task.delivered_at||!canCheck||pendingChecks.has(step.index)?'disabled':''}><span>${api.esc(step.text)}</span></label>`).join('')}</div>`;}).join('')}
         <div class="section-gap"><h3>這階段建議的短會</h3><p>${api.esc(meeting)}</p>
         <button class="btn-secondary" data-street="meeting">${state.meetingDone?'已開會 ✓':'已開完會'}</button></div>`;
     }
