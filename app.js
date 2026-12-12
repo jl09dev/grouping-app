@@ -886,22 +886,53 @@ async function createClass() {
   if (!name) throw new Error('填寫班級名稱');
   if (!Number.isInteger(classSize) || classSize < 2 || classSize > 60) throw new Error('班級人數須為 2～60 的整數');
   if (!Number.isInteger(groupCount) || groupCount < 1 || groupCount > classSize) throw new Error('組數須為 1～班級人數的整數');
+  await openClass(await insertClass({name,class_size:classSize,group_count:groupCount,demo_fill:demoFill}));
+}
+// 產生不重複的六碼代碼並建立班級，目前帳號為老師。
+async function insertClass(fields) {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   for (let attempt=0; attempt<20; attempt++) {
     const code = Array.from(crypto.getRandomValues(new Uint8Array(6)), value => alphabet[value % alphabet.length]).join('');
     if ((await Store.list('classes',{code})).length) continue;
-    let classroom;
     try {
-      classroom = await Store.insert('classes',{id:'class-'+code,code,name,teacher_id:flow.user.id,
-        class_size:classSize,group_count:groupCount,status:'collecting',demo_fill:demoFill});
+      return await Store.insert('classes',{id:'class-'+code,code,teacher_id:flow.user.id,status:'collecting',...fields});
     } catch (error) {
       if (await Store.get('classes','class-'+code)) continue;
       throw error;
     }
-    await openClass(classroom);
-    return;
   }
   throw new Error('暫時無法產生班級代碼，再試一次');
+}
+// 學生測試入口：TEST 從測驗開始；GROUP 自動作答並直接分好組。兩者都以訪客身分進入一個有假同學的新班級。
+const TEST_ENTRY_CODES = {TEST:'quiz', GROUP:'grouped'}, TEST_FAKE_COUNT = 9, TEST_GROUP_COUNT = 2;
+async function enterTestClass() {
+  const mode = TEST_ENTRY_CODES[document.querySelector('#test-code').value.trim().toUpperCase()];
+  if (!mode) throw new Error('測試代碼不正確');
+  const submit = document.querySelector('[data-flow="test"] button');
+  submit.disabled = true; submit.textContent = '正在建立測試班級⋯';
+  try { await createTestClass(mode); }
+  finally { if (submit.isConnected) { submit.disabled = false; submit.textContent = '進入測試班級'; } }
+}
+// 先以自己為老師建班，加入自己與已準備的假同學，最後把老師換成虛擬帳號，自己就只是學生。
+async function createTestClass(mode) {
+  sessionStorage.removeItem('ga_pending_code');
+  flow.user = await Store.signIn('測試學生');
+  const classroom = await insertClass({name:'測試班級',class_size:TEST_FAKE_COUNT+1,group_count:TEST_GROUP_COUNT,demo_fill:true});
+  // GROUP 模式用固定答案作答並準備好，回到一般流程後人數到齊就會自動分組。
+  const answers = mode === 'grouped' ? questions.map((question,index) => index % question.options.length) : [];
+  const myRoles = answers.length ? scoreQuiz(answers).myRoles : [];
+  await Store.insert('class_members',{id:classroom.id+':'+flow.user.id,class_id:classroom.id,user_id:flow.user.id,
+    answers,roles:myRoles,primary_role:myRoles[0] || null,ready:answers.length>0,group_id:null,avatar:{...window.DEFAULT_AVATAR},coins:0});
+  for (let index=0; index<TEST_FAKE_COUNT; index++) {
+    const student = students[index % students.length];
+    await Store.insert('class_members',{class_id:classroom.id,user_id:`fake-${classroom.id}-${index}`,
+      answers:[],roles:[...student.roles],primary_role:student.roles[0],ready:true,group_id:null,
+      avatar:{...window.DEFAULT_AVATAR},coins:0});
+  }
+  await Store.update('classes',classroom.id,{teacher_id:'test-teacher'});
+  // 交給一般流程恢復班級；TEST 模式在自己按「準備分組」後人數到齊，就會自動分組。
+  sessionStorage.setItem('ga_active_class_'+flow.user.id, classroom.id);
+  await restoreFlow();
 }
 // 以班級代碼加入，重複加入同班時沿用原本的成員資料。
 async function joinClass() {
@@ -1011,7 +1042,7 @@ function renderEntry() {
       <button type="button" class="btn-primary google-signin" data-action="google" ${flow.redirecting?'disabled':''}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.6 12.2c0-.7-.1-1.4-.2-2.1H12v4h5.4c-.3 1.3-1 2.3-2 3-1 .7-2 1-3.4 1a6.1 6.1 0 1 1 0-12.2c1.5 0 2.8.5 3.8 1.5l3-3A10.3 10.3 0 1 0 12 22c5.9 0 9.6-4.1 9.6-9.8Z"/></svg>
       <span>${flow.redirecting?'正在跳轉到 Google⋯':'用 Google 帳號登入'}</span></button>
-      ${window.CONFIG.ALLOW_GUEST===true?`<p class="login-divider"><span>或</span></p><form data-flow="signin" class="stack"><h3>訪客登入（測試用）</h3><label>暱稱<input id="display-name" type="text" autocomplete="nickname" ${flow.redirecting?'disabled':''}></label><button class="btn-secondary" ${flow.redirecting?'disabled':''}>登入</button></form>`:''}</div>
+      ${window.CONFIG.ALLOW_GUEST===true?`<p class="login-divider"><span>或</span></p><form data-flow="signin" class="stack"><h3>訪客登入（測試用）</h3><label>暱稱<input id="display-name" type="text" autocomplete="nickname" ${flow.redirecting?'disabled':''}></label><button class="btn-secondary" ${flow.redirecting?'disabled':''}>登入</button></form><form data-flow="test" class="stack"><h3>學生測試入口</h3><label>測試代碼<input id="test-code" type="text" maxlength="6" autocomplete="off" ${flow.redirecting?'disabled':''}></label><button class="btn-secondary" ${flow.redirecting?'disabled':''}>進入測試班級</button></form>`:''}</div>
     <p class="muted login-foot">老師登入後選「建立班級」，把班級代碼給學生就能開始。</p></div>`; }
   else if (!classroom) {
     title = '班級首頁';
@@ -1064,7 +1095,8 @@ document.addEventListener('submit',function(event) {
       savePendingCode();
       await Store.signIn(document.querySelector('#display-name').value);
       await restoreFlow(true);
-    } else if (form.dataset.flow === 'create') await createClass();
+    } else if (form.dataset.flow === 'test') await enterTestClass();
+    else if (form.dataset.flow === 'create') await createClass();
     else await joinClass();
   });
 });
