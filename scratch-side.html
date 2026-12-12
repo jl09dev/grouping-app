@@ -1,0 +1,32 @@
+<!doctype html><html><head><meta charset="utf-8"><style>body{background:#4a3d6e;color:#fff;font:14px sans-serif;margin:8px}canvas{background:#6a5d8e;image-rendering:pixelated;margin:2px}.row{display:flex;align-items:center;gap:6px}</style></head><body>
+<div id="out"></div>
+<script src="data/roles.js"></script><script src="data/items.js"></script><script src="data/students.js"></script>
+<script>window.Game={get:()=>({avatar:{}}),avatarFor:()=>null};</script>
+<script src="https://raw.githack.com/jl09dev/grouping-app/31bec6f/game/avatar.js"></script>
+<script>window.oldDraw=window.drawAvatar;</script>
+<script src="game/avatar.js"></script>
+<script>
+const base={...window.DEFAULT_AVATAR,outfitColor:''};
+const W=(role,w)=>({...base,role,wardrobe:{role,...w}});
+const combos=[
+ ['PL+SH帽T+SH長褲 mint',W('PL',{skin:'PL-skin',hair:'PL-hair',top:'SH-top',bottom:'SH-bottom',shoes:'PL-shoes',hand:'PL-hand',hairpiece:'PL-hairpiece',ear:'RI-ear',colors:{top:'mint'}})],
+ ['PL+SP實驗袍+IMP長褲',W('PL',{skin:'PL-skin',hair:'PL-hair',top:'SP-top',outer:'SP-outer',bottom:'IMP-bottom',shoes:'PL-shoes',hand:'PL-hand',hairpiece:'PL-hairpiece',colors:{}})],
+ ['IMP+RI短褲',W('IMP',{skin:'IMP-skin',hair:'IMP-hair',top:'IMP-top',outer:'IMP-outer',bottom:'RI-bottom',shoes:'IMP-shoes',belt:'IMP-watch',colors:{}})],
+ ['CO+PL長洋裝',W('CO',{skin:'CO-skin',hair:'CO-hair',dress:'PL-dress',shoes:'CO-shoes',neck:'CO-neck',colors:{}})],
+ ['TW+SH帽T(只換上衣)',W('TW',{skin:'TW-skin',hair:'TW-hair',top:'SH-top',bottom:'TW-bottom',shoes:'TW-shoes',hand:'TW-hand',colors:{top:'lemon'}})],
+ ['PL預設',{...base,role:'PL',preset:'role'}],
+];
+const out=document.getElementById('out');
+for(const [name,av] of combos){
+  const row=document.createElement('div');row.className='row';row.innerHTML='<b style="width:150px">'+name+'</b>';
+  for(const [label,fn] of [['舊',window.oldDraw],['新',window.drawAvatar]]){
+    for(const f of ['down','left','right','up']){
+      const c=document.createElement('canvas');c.width=c.height=128;const ctx=c.getContext('2d');
+      try{fn(ctx,av,64,124,1,0,f,true,false);}catch(e){ctx.fillStyle='red';ctx.fillText(e.message,2,20);console.error(e);}
+      c.title=label+f;row.appendChild(c);
+    }
+    row.appendChild(document.createTextNode(label==='舊'?' | ':''));
+  }
+  out.appendChild(row);
+}
+</script></body></html>
