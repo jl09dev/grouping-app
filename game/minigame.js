@@ -939,7 +939,8 @@
   const STYLE = [
     '.deadline-game{--dg-ink:#3B2615;--dg-paper:#F6E7C1;--dg-paper-dark:#E3CC97;--dg-wood:#A0643C;--dg-wood-dark:#6B3F24;--dg-gold:#FFD45C;--dg-night:#4B3F72;display:grid;gap:12px;color:var(--dg-ink)}',
     '.deadline-game [hidden]{display:none!important}',
-    '.deadline-game .dg-svg{display:block;width:100%;height:100%;shape-rendering:crispEdges;fill:currentColor}',
+    '.deadline-game .dg-ico{display:inline-block;flex:none;line-height:0}',
+    '.deadline-game .dg-svg{display:block;width:100%;height:100%;shape-rendering:crispEdges;fill:currentColor;stroke:none;vertical-align:top}',
     '.deadline-game .deadline-heading{display:grid;gap:4px}',
     '.deadline-game .deadline-heading h2{margin:0;font-size:20px;letter-spacing:1px}',
     '.deadline-game .deadline-heading p{margin:0;line-height:1.5}',
