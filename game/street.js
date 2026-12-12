@@ -1,6 +1,6 @@
 (function () {
   // 素材代號（之後換成手繪素材時，在 game/tiles.js 實作同名代號即可，沒有實作的代號沿用下方色塊畫法）：
-  // TILES.draw(ctx, 'grass' | 'path' | 'path-edge', x, y, 1)：x, y 是 16×16 格子的左上角。
+  // TILES.draw(ctx, 'grass' | 'path' | 'path-edge', x, y, 1, worldX)：x, y 是 16×16 格子的左上角，worldX 是未扣鏡頭的世界 x。
   // TILES.drawObject(ctx, 代號, x, y, 1, frame)：x, y 是物件底部中央；畫好回傳 true。
   //   'board-task' 任務告示牌、'house-submit' 繳交處、'house-wardrobe' 換裝屋、'arcade' 遊戲機、
   //   'tree' 樹、'bush' 草叢、'pond' 池塘、'rocks' 石頭、'gate' 路段拱門、'flowerbed' 花圃。
@@ -170,7 +170,7 @@
         const x = tile*16;
         for (let y=top;y<bottom;y+=16) {
           const kind = y>=80 && y<144 ? (y===80||y===128?'path-edge':'path') : 'grass';
-          try { if (tiles && tiles.draw(ctx,kind,x-camera,y,1)===true) continue; } catch (_) {}
+          try { if (tiles && tiles.draw(ctx,kind,x-camera,y,1,x)===true) continue; } catch (_) {}
           if (kind!=='grass') {
             rect(x,y,16,16,palette.path);
             if (y===80) rect(x,y,16,2,palette.edge);
