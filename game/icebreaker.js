@@ -315,7 +315,7 @@
         body.innerHTML = [
           '<p style="margin:0 0 6px;font-size:13px;font-weight:bold;">👥 本組角色介紹：分工時依照每個人擅長的事認領任務</p>',
           '<div style="display:grid;gap:4px;margin-bottom:8px;">' + rolesHtml() + '</div>',
-          '<button type="button" id="ib-finish" class="btn-primary" style="width:100%;">認識大家了，開始分工 ▶</button>'
+          '<button type="button" id="ib-finish" class="btn-primary" style="width:100%;">認識大家了，開始聊天 ▶</button>'
         ].join("");
         drawFaces();
         body.querySelector("#ib-finish").onclick = complete;
