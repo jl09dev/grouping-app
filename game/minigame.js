@@ -514,6 +514,11 @@
   // 推進整個世界一個時間步，並判定輸贏。
   function stepWorld(world) {
     if (world.result) {
+      stepPins(world);
+      markOccupancy(world);
+      stepGravity(world);
+      markOccupancy(world);
+      stepLiquids(world);
       world.tick++;
       return;
     }
@@ -720,10 +725,12 @@
           }
         } else if (type === COFFEE) {
           pixel(ctx, px, py, CELL, CELL, colors.woodDark);
-          if (hash(x, y, frame % 3) % 7 === 0) pixel(ctx, px + 1, py + 1, 1.5, 1.5, colors.wood);
+          if ((y + Math.floor((x + frame) / 3)) % 4 === 0) pixel(ctx, px, py + 1.5, CELL, 1, colors.wood);
+          if (hash(x, y, frame % 5) % 13 === 0) pixel(ctx, px + 1, py + 0.5, 2, 1, colors.parchmentDark);
           if (surface) {
-            pixel(ctx, px, py, CELL, 1.25, colors.parchmentDark);
-            if (hash(x, frame, 4) % 3 === 0) pixel(ctx, px + 0.5, py - 0.75, 1.5, 0.75, colors.parchment);
+            pixel(ctx, px, py, CELL, 1.5, colors.parchment);
+            pixel(ctx, px, py + 1.5, CELL, 0.75, colors.wood);
+            if (hash(x, frame, 4) % 9 === 0) pixel(ctx, px + 1, py - 2 - frame % 3, 1, 1.5, colors.flower);
           }
         } else if (type === LAVA) {
           const glow = hash(x, y, frame) % 5;
@@ -1273,8 +1280,33 @@
         pixel(ctx, 0, 0, BOARD_WIDTH, BOARD_HEIGHT, colors.roofDark);
         ctx.globalAlpha = 1;
       }
+      paintBanner(now);
       updateHud();
       handleResult();
+    }
+
+    // 分出勝負後在畫面中央跳出像素告示牌。
+    function paintBanner(now) {
+      if (!world.result) return;
+      const elapsed = world.tick - world.resultTick;
+      if (elapsed < 20) return;
+      const pop = Math.min(1, (elapsed - 20) / 12);
+      const won = world.result === 'won';
+      const width = 132 * pop;
+      const height = 34 * pop;
+      const x = BOARD_WIDTH / 2 - width / 2;
+      const y = 62 - height / 2 + (won ? Math.round(Math.sin(now / 200) * 2) : 0);
+      pixel(ctx, x + 3, y + 3, width, height, colors.ink);
+      pixel(ctx, x, y, width, height, colors.ink);
+      pixel(ctx, x + 2, y + 2, width - 4, height - 4, won ? colors.gold : colors.parchment);
+      pixel(ctx, x + 4, y + 4, width - 8, height - 8, won ? colors.yellow : colors.parchmentDark);
+      if (pop < 1) return;
+      ctx.fillStyle = won ? colors.ink : colors.roofDark;
+      ctx.font = '700 16px "Cubic 11", "Noto Sans TC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(won ? '過關！咖啡送到了' : '失敗了！再試一次', BOARD_WIDTH / 2, y + height / 2 + 1);
+      ctx.textAlign = 'start';
     }
 
     // 模擬分出勝負時更新文字與按鈕。
