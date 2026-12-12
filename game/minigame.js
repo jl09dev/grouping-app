@@ -1015,7 +1015,7 @@
     '.deadline-game button.dg-btn:active{transform:translateY(3px);box-shadow:inset 0 0 0 2px var(--dg-paper-dark)}',
     '.deadline-game button.dg-btn:disabled{opacity:.5;cursor:not-allowed}',
     '@media (min-width:600px){.deadline-game .dg-result{position:absolute;inset:0;margin:0;background:rgba(59,38,21,.45)}}',
-    '@media (max-width:420px){.deadline-game .dg-cards .dg-card-name{font-size:12px}.deadline-game .dg-star{width:14px;height:14px}.deadline-game button.dg-btn{padding:6px 8px}.deadline-game .dg-result .dg-star{width:30px;height:30px}}',
+    '@media (max-width:420px){.deadline-game .dg-play .dg-chip-label{display:none}.deadline-game .dg-cards .dg-card-name{font-size:12px}.deadline-game .dg-star{width:14px;height:14px}.deadline-game button.dg-btn{padding:6px 8px}.deadline-game .dg-result .dg-star{width:30px;height:30px}}',
     '@keyframes dg-pop{0%{transform:scale(.4)}60%{transform:scale(1.12)}100%{transform:scale(1)}}',
     '@keyframes dg-bob{50%{transform:translateY(-2px)}}',
     '@keyframes dg-flash{50%{background:var(--dg-gold)}}',
@@ -1219,7 +1219,7 @@
       for (const chip of el.querySelectorAll('[data-plays]')) {
         chip.hidden = shown === null;
         if (shown === null) continue;
-        chip.innerHTML = icon('coin') + '今日獎勵 ' + shown + '/' + DAILY_WIN_LIMIT;
+        chip.innerHTML = icon('coin') + '<span class="dg-chip-label">今日獎勵</span>' + shown + '/' + DAILY_WIN_LIMIT;
         chip.title = shown ? '今天還能領 ' + shown + ' 次過關金幣' : '今天的過關金幣已領完，還是可以玩';
       }
     }
