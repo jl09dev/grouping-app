@@ -1,13 +1,567 @@
 (function () {
-  // 畫面使用四倍像素網格，機關與動畫沿用原本座標。
+  // Deadline 大逃亡：拔插銷解謎。液體、課本和怪物都用格子物理模擬。
+  // ===== 物理模擬：80 × 60 格，每格 4 像素 =====
+  const CELL = 4;
+  const COLS = 80;
+  const ROWS = 60;
+  const EMPTY = 0;
+  const WALL = 1;
+  const WATER = 2;
+  const LAVA = 3;
+  const COFFEE = 4;
+  const STONE = 5;
+  const PIN = 6;
+  const LIQUID_RULES = {
+    2: { spread: 4, every: 1 },
+    3: { spread: 1, every: 3 },
+    4: { spread: 3, every: 1 }
+  };
+  const PIN_SLIDE_TICKS = 20;
+
+  // 關卡以 40 × 30 的「大格」設計，每個大格是 2 × 2 個模擬格。
+  const LEVELS = [
+    {
+      id: 1,
+      title: '第一關：Deadline 大逃亡',
+      intro: '作業怪物堵在右邊，熱咖啡卡在課本上面。想好先拔哪一根。',
+      walls: [[20, 2, 20, 19]],
+      liquids: [[COFFEE, 21, 7, 36, 11]],
+      pins: [
+        { id: 1, axis: 'v', at: 20, from: 20, to: 27, pull: 'up' },
+        { id: 2, axis: 'h', at: 12, from: 21, to: 36, pull: 'right' }
+      ],
+      books: [{ c: 26, r: 9, w: 4, h: 3 }],
+      monsters: [{ c: 26, r: 25, kind: 'homework' }],
+      humans: [{ c: 15, r: 25, who: 'me' }],
+      goal: 0.3,
+      hint: '先讓課本掉下去壓住怪物，再打開閘門讓咖啡流過來。'
+    },
+    {
+      id: 2,
+      title: '第二關：咖啡救援危機',
+      intro: '右上是 Deadline 熔漿，左上是冰水，中間那桶咖啡最怕熔漿。',
+      walls: [
+        [13, 2, 13, 14], [26, 2, 26, 14],
+        [13, 14, 26, 14], [20, 15, 20, 19]
+      ],
+      liquids: [
+        [WATER, 3, 10, 12, 13],
+        [COFFEE, 14, 7, 25, 13],
+        [LAVA, 27, 10, 36, 13]
+      ],
+      pins: [
+        { id: 1, axis: 'h', at: 14, from: 3, to: 12, pull: 'left' },
+        { id: 2, axis: 'h', at: 14, from: 21, to: 25, pull: 'left', ring: 20 },
+        { id: 3, axis: 'v', at: 20, from: 20, to: 27, pull: 'up' },
+        { id: 4, axis: 'h', at: 14, from: 27, to: 36, pull: 'right' }
+      ],
+      books: [],
+      monsters: [{ c: 29, r: 25, kind: 'homework' }],
+      humans: [{ c: 8, r: 25, who: 'me' }],
+      goal: 0.3,
+      hint: '熔漿先處理怪物，冰水把熔漿冷卻成石頭，最後才放咖啡。'
+    },
+    {
+      id: 3,
+      title: '第三關：期末作業大魔王',
+      intro: '你和組員被困在左邊，右邊有作業怪物，還有躲在坑裡的期末大魔王。',
+      walls: [
+        [16, 2, 16, 13], [27, 2, 27, 13],
+        [3, 14, 36, 14], [16, 15, 16, 19],
+        [28, 24, 28, 27]
+      ],
+      liquids: [
+        [WATER, 3, 10, 15, 13],
+        [LAVA, 17, 11, 26, 13],
+        [COFFEE, 28, 4, 36, 8],
+        [COFFEE, 28, 9, 29, 13],
+        [COFFEE, 35, 9, 36, 13]
+      ],
+      pins: [
+        { id: 1, axis: 'h', at: 14, from: 3, to: 15, pull: 'left' },
+        { id: 2, axis: 'h', at: 14, from: 17, to: 26, pull: 'left', ring: 16 },
+        { id: 3, axis: 'v', at: 16, from: 20, to: 27, pull: 'up' },
+        { id: 4, axis: 'h', at: 14, from: 28, to: 36, pull: 'right' }
+      ],
+      books: [{ c: 30, r: 10, w: 5, h: 4 }],
+      monsters: [
+        { c: 19, r: 25, kind: 'homework' },
+        { c: 31, r: 24, kind: 'boss' }
+      ],
+      humans: [
+        { c: 5, r: 25, who: 'me' },
+        { c: 11, r: 25, who: 'mate' }
+      ],
+      goal: 0.3,
+      hint: '熔漿、冰水、閘門、最後才是大魔王頭上的課本。'
+    }
+  ];
+
+  const ENTITY_SIZE = {
+    me: [4, 6], mate: [4, 6], homework: [6, 6], boss: [8, 8]
+  };
+
+  // 依關卡資料建立一個全新的模擬世界。
+  function createWorld(def) {
+    const grid = new Uint8Array(COLS * ROWS);
+    const pinGrid = new Uint8Array(COLS * ROWS);
+    function fill(type, c0, r0, c1, r1) {
+      for (let r = r0; r <= r1; r++) {
+        for (let c = c0; c <= c1; c++) {
+          for (let dy = 0; dy < 2; dy++) {
+            for (let dx = 0; dx < 2; dx++) grid[(r * 2 + dy) * COLS + c * 2 + dx] = type;
+          }
+        }
+      }
+    }
+    fill(WALL, 2, 1, 37, 1);
+    fill(WALL, 2, 28, 37, 28);
+    fill(WALL, 2, 1, 2, 28);
+    fill(WALL, 37, 1, 37, 28);
+    for (const rect of def.walls) fill(WALL, rect[0], rect[1], rect[2], rect[3]);
+    for (const liquid of def.liquids) fill(liquid[0], liquid[1], liquid[2], liquid[3], liquid[4]);
+    const pins = def.pins.map(pin => {
+      const cells = [];
+      const c0 = pin.axis === 'h' ? pin.from : pin.at;
+      const c1 = pin.axis === 'h' ? pin.to : pin.at;
+      const r0 = pin.axis === 'h' ? pin.at : pin.from;
+      const r1 = pin.axis === 'h' ? pin.at : pin.to;
+      for (let y = r0 * 2; y <= r1 * 2 + 1; y++) {
+        for (let x = c0 * 2; x <= c1 * 2 + 1; x++) {
+          const index = y * COLS + x;
+          grid[index] = PIN;
+          pinGrid[index] = pin.id;
+          cells.push(index);
+        }
+      }
+      return Object.assign({}, pin, { cells, state: 'in', slide: 0 });
+    });
+    const books = def.books.map(book => ({
+      type: 'book', x: book.c * 2, y: book.r * 2, w: book.w * 2, h: book.h * 2,
+      alive: true, vy: 0, falling: false
+    }));
+    const creatures = def.monsters.map(monster => {
+      const size = ENTITY_SIZE[monster.kind];
+      return {
+        type: 'monster', kind: monster.kind, x: monster.c * 2, y: (monster.r + 3) * 2 - size[1],
+        w: size[0], h: size[1], alive: true, death: '', deathTick: 0, facing: -1, walkTick: 0, moved: 0
+      };
+    });
+    const humans = def.humans.map(human => {
+      const size = ENTITY_SIZE[human.who];
+      return {
+        type: 'human', who: human.who, x: human.c * 2, y: (human.r + 3) * 2 - size[1],
+        w: size[0], h: size[1], alive: true, death: '', deathTick: 0, drank: 0, facing: 1, sip: 0
+      };
+    });
+    let coffeeTotal = 0;
+    for (let i = 0; i < grid.length; i++) if (grid[i] === COFFEE) coffeeTotal++;
+    return {
+      def, grid, pinGrid, pins, books, creatures, humans,
+      occupancy: new Int8Array(COLS * ROWS),
+      stamp: new Uint32Array(COLS * ROWS),
+      tick: 0, quiet: 0, coffeeTotal,
+      coffeeGoal: Math.ceil(coffeeTotal * def.goal),
+      drank: 0, iced: 0, result: '', reason: '', resultTick: 0,
+      events: []
+    };
+  }
+
+  // 判斷一格是否擋住液體或角色。
+  function isSolid(type) {
+    return type === WALL || type === STONE || type === PIN;
+  }
+
+  // 判斷一格是否為液體。
+  function isLiquid(type) {
+    return type === WATER || type === LAVA || type === COFFEE;
+  }
+
+  // 拔掉指定插銷，回傳是否成功開始滑動。
+  function pullPin(world, id) {
+    if (world.result) return false;
+    const pin = world.pins.find(item => item.id === id);
+    if (!pin || pin.state !== 'in') return false;
+    pin.state = 'sliding';
+    pin.slide = 0;
+    world.quiet = 0;
+    world.events.push({ type: 'pull', id });
+    return true;
+  }
+
+  // 重新標記角色與課本占用的格子，液體不能流進去。
+  function markOccupancy(world) {
+    const occupancy = world.occupancy;
+    occupancy.fill(0);
+    const all = world.books.concat(world.creatures, world.humans);
+    all.forEach((entity, index) => {
+      if (!entity.alive && entity.type !== 'book') return;
+      for (let y = entity.y; y < entity.y + entity.h; y++) {
+        for (let x = entity.x; x < entity.x + entity.w; x++) {
+          if (x >= 0 && y >= 0 && x < COLS && y < ROWS) occupancy[y * COLS + x] = index + 1;
+        }
+      }
+    });
+  }
+
+  // 一格可否讓液體流入。
+  function liquidCanEnter(world, x, y) {
+    if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return false;
+    const index = y * COLS + x;
+    return world.grid[index] === EMPTY && world.occupancy[index] === 0;
+  }
+
+  // 推進一個液體模擬步，回傳垂直移動的格數。
+  function stepLiquids(world) {
+    const grid = world.grid;
+    const stamp = world.stamp;
+    const mark = world.tick + 1;
+    const leftFirst = world.tick % 2 === 0;
+    let falls = 0;
+    for (let y = ROWS - 2; y >= 0; y--) {
+      for (let step = 0; step < COLS; step++) {
+        const x = leftFirst ? step : COLS - 1 - step;
+        const index = y * COLS + x;
+        const type = grid[index];
+        if (!isLiquid(type) || stamp[index] === mark) continue;
+        const rule = LIQUID_RULES[type];
+        if (world.tick % rule.every !== 0) continue;
+        let target = -1;
+        if (liquidCanEnter(world, x, y + 1)) {
+          target = index + COLS;
+          falls++;
+        } else {
+          const first = ((x + y + world.tick) % 2 === 0) ? -1 : 1;
+          for (const dir of [first, -first]) {
+            if (liquidCanEnter(world, x + dir, y + 1) && liquidCanEnter(world, x + dir, y)) {
+              target = index + COLS + dir;
+              falls++;
+              break;
+            }
+          }
+          if (target < 0) {
+            for (const dir of [first, -first]) {
+              let reach = 0;
+              for (let d = 1; d <= rule.spread; d++) {
+                if (!liquidCanEnter(world, x + dir * d, y)) break;
+                reach = d;
+                if (liquidCanEnter(world, x + dir * d, y + 1)) break;
+              }
+              if (reach > 0) {
+                target = index + dir * reach;
+                break;
+              }
+            }
+          }
+        }
+        if (target >= 0) {
+          grid[target] = type;
+          grid[index] = EMPTY;
+          stamp[target] = mark;
+        }
+      }
+    }
+    return falls;
+  }
+
+  // 熔漿碰到冰水變成石頭，碰到咖啡會把咖啡蒸發。
+  function react(world) {
+    const grid = world.grid;
+    let changes = 0;
+    for (let y = 1; y < ROWS - 1; y++) {
+      for (let x = 1; x < COLS - 1; x++) {
+        const index = y * COLS + x;
+        if (grid[index] === COFFEE) {
+          for (const offset of [-COLS, COLS, -1, 1]) {
+            if (grid[index + offset] === WATER && (x * 5 + y * 3 + world.tick) % 3 === 0) {
+              grid[index + offset] = COFFEE;
+              world.iced++;
+              changes++;
+            }
+          }
+          continue;
+        }
+        if (grid[index] !== LAVA) continue;
+        for (const offset of [-COLS, COLS, -1, 1]) {
+          const other = grid[index + offset];
+          if (other === WATER) {
+            grid[index] = STONE;
+            grid[index + offset] = EMPTY;
+            world.events.push({ type: 'steam', x: x + (offset === -1 ? -1 : offset === 1 ? 1 : 0), y: y + (offset === -COLS ? -1 : offset === COLS ? 1 : 0), color: 'water' });
+            changes++;
+            break;
+          }
+          if (other === STONE && (x * 7 + y * 13 + world.tick) % 2 === 0) {
+            grid[index] = STONE;
+            if ((x + y) % 5 === 0) world.events.push({ type: 'steam', x, y: y - 1, color: 'water' });
+            changes++;
+            break;
+          }
+          if (other === COFFEE) {
+            grid[index + offset] = EMPTY;
+            world.events.push({ type: 'steam', x, y: y - 1, color: 'coffee' });
+            changes++;
+          }
+        }
+      }
+    }
+    return changes;
+  }
+
+  // 檢查實體下方或旁邊的格子是否被擋住（不含自己）。
+  function blockedFor(world, entity, x, y, width, height) {
+    for (let yy = y; yy < y + height; yy++) {
+      for (let xx = x; xx < x + width; xx++) {
+        if (xx < 0 || yy < 0 || xx >= COLS || yy >= ROWS) return true;
+        if (isSolid(world.grid[yy * COLS + xx])) return true;
+      }
+    }
+    return false;
+  }
+
+  // 實體移動時把擋路的液體擠到身後空出來的位置。
+  function moveEntity(world, entity, dx, dy) {
+    const grid = world.grid;
+    const displaced = [];
+    for (let y = entity.y + dy; y < entity.y + dy + entity.h; y++) {
+      for (let x = entity.x + dx; x < entity.x + dx + entity.w; x++) {
+        const inside = x >= entity.x && x < entity.x + entity.w && y >= entity.y && y < entity.y + entity.h;
+        if (inside) continue;
+        const index = y * COLS + x;
+        if (isLiquid(grid[index])) {
+          displaced.push(grid[index]);
+          grid[index] = EMPTY;
+        }
+      }
+    }
+    const vacated = [];
+    for (let y = entity.y; y < entity.y + entity.h; y++) {
+      for (let x = entity.x; x < entity.x + entity.w; x++) {
+        const nowInside = x >= entity.x + dx && x < entity.x + dx + entity.w && y >= entity.y + dy && y < entity.y + dy + entity.h;
+        if (!nowInside) vacated.push(y * COLS + x);
+      }
+    }
+    vacated.sort((a, b) => a - b);
+    for (let i = 0; i < displaced.length && i < vacated.length; i++) grid[vacated[i]] = displaced[i];
+    entity.x += dx;
+    entity.y += dy;
+  }
+
+  // 兩個方框是否重疊（pad 可放寬判定）。
+  function overlaps(a, b, pad) {
+    return a.x - pad < b.x + b.w && a.x + a.w + pad > b.x && a.y - pad < b.y + b.h && a.y + a.h + pad > b.y;
+  }
+
+  // 讓角色死亡並記下原因。
+  function kill(world, entity, death) {
+    if (!entity.alive) return;
+    entity.alive = false;
+    entity.death = death;
+    entity.deathTick = world.tick;
+    world.events.push({ type: 'death', who: entity.type === 'human' ? entity.who : entity.kind, death, x: entity.x + entity.w / 2, y: entity.y + entity.h / 2 });
+  }
+
+  // 檢查實體周圍一圈是否碰到某種液體，回傳格子索引。
+  function touching(world, entity, type) {
+    const found = [];
+    for (let y = entity.y - 1; y <= entity.y + entity.h; y++) {
+      for (let x = entity.x - 1; x <= entity.x + entity.w; x++) {
+        if (x < 0 || y < 0 || x >= COLS || y >= ROWS) continue;
+        if (world.grid[y * COLS + x] === type) found.push(y * COLS + x);
+      }
+    }
+    return found;
+  }
+
+  // 課本與角色受重力落下；課本壓到角色會壓扁對方。
+  function stepGravity(world) {
+    let moves = 0;
+    const bodies = world.books.concat(world.creatures.filter(item => item.alive), world.humans.filter(item => item.alive));
+    for (const body of bodies) {
+      if (body.y + body.h >= ROWS) continue;
+      if (blockedFor(world, body, body.x, body.y + body.h, body.w, 1)) {
+        if (body.type === 'book' && body.falling) {
+          body.falling = false;
+          world.events.push({ type: 'thud', x: body.x + body.w / 2, y: body.y + body.h });
+        }
+        continue;
+      }
+      const others = bodies.filter(other => other !== body && (other.alive || other.type === 'book'));
+      const below = { x: body.x, y: body.y + 1, w: body.w, h: body.h };
+      const hit = others.find(other => overlaps(below, other, 0));
+      if (hit) {
+        if (body.type === 'book' && hit.type !== 'book' && body.falling) {
+          kill(world, hit, 'crushed');
+        } else {
+          if (body.type === 'book' && body.falling) {
+            body.falling = false;
+            world.events.push({ type: 'thud', x: body.x + body.w / 2, y: body.y + body.h });
+          }
+          continue;
+        }
+      }
+      moveEntity(world, body, 0, 1);
+      if (body.type === 'book') body.falling = true;
+      moves++;
+    }
+    return moves;
+  }
+
+  // 怪物腳邊那一排到目標之間沒有牆或插銷，才算看得到人。
+  function canSee(world, monster, target) {
+    const y = monster.y + monster.h - 2;
+    const from = Math.min(monster.x + monster.w, target.x + target.w);
+    const to = Math.max(monster.x, target.x);
+    const left = Math.min(from, to);
+    const right = Math.max(from, to);
+    for (let x = left; x < right; x++) {
+      if (isSolid(world.grid[y * COLS + x]) || isSolid(world.grid[(y - 1) * COLS + x])) return false;
+    }
+    return Math.abs((monster.y + monster.h) - (target.y + target.h)) <= 4;
+  }
+
+  // 作業怪物會朝最近的人走過去，碰到人就把人抓走。
+  function stepMonsters(world) {
+    let moves = 0;
+    const living = world.humans.filter(item => item.alive);
+    for (const monster of world.creatures) {
+      if (!monster.alive || !living.length) continue;
+      const centerX = monster.x + monster.w / 2;
+      const target = living.slice().sort((a, b) => Math.abs(a.x + a.w / 2 - centerX) - Math.abs(b.x + b.w / 2 - centerX))[0];
+      for (const human of living) {
+        if (overlaps(monster, human, 1)) kill(world, human, 'caught');
+      }
+      if (!blockedFor(world, monster, monster.x, monster.y + monster.h, monster.w, 1)) continue;
+      if (!canSee(world, monster, target)) {
+        monster.walkTick = 0;
+        continue;
+      }
+      monster.walkTick++;
+      if (monster.walkTick % 4 !== 0) continue;
+      const dir = target.x + target.w / 2 < centerX ? -1 : 1;
+      monster.facing = dir;
+      const aheadX = dir < 0 ? monster.x - 1 : monster.x + monster.w;
+      const books = world.books;
+      const bookAhead = books.some(book => overlaps({ x: aheadX, y: monster.y, w: 1, h: monster.h }, book, 0));
+      if (bookAhead) continue;
+      if (!blockedFor(world, monster, aheadX, monster.y, 1, monster.h)) {
+        moveEntity(world, monster, dir, 0);
+        monster.moved = world.tick;
+        moves++;
+      } else if (!blockedFor(world, monster, aheadX, monster.y - 1, 1, monster.h) &&
+        !blockedFor(world, monster, monster.x, monster.y - 1, monster.w, 1)) {
+        moveEntity(world, monster, dir, -1);
+        monster.moved = world.tick;
+        moves++;
+      }
+    }
+    return moves;
+  }
+
+  // 處理熔漿燙傷與喝到咖啡。
+  function stepContacts(world) {
+    let changes = 0;
+    for (const creature of world.creatures) {
+      if (creature.alive && touching(world, creature, LAVA).length) {
+        kill(world, creature, 'burned');
+        changes++;
+      }
+    }
+    for (const human of world.humans) {
+      if (!human.alive) continue;
+      if (touching(world, human, LAVA).length) {
+        kill(world, human, 'burned');
+        changes++;
+        continue;
+      }
+      const cups = touching(world, human, COFFEE);
+      if (cups.length) {
+        const sips = Math.min(4, cups.length);
+        for (let i = 0; i < sips; i++) world.grid[cups[i]] = EMPTY;
+        human.drank += sips;
+        human.sip = world.tick;
+        world.drank += sips;
+        changes += sips;
+      }
+    }
+    return changes;
+  }
+
+  // 推動插銷滑出，滑完才真的移除碰撞。
+  function stepPins(world) {
+    let sliding = false;
+    for (const pin of world.pins) {
+      if (pin.state !== 'sliding') continue;
+      sliding = true;
+      pin.slide++;
+      if (pin.slide >= PIN_SLIDE_TICKS) {
+        pin.state = 'out';
+        for (const index of pin.cells) {
+          if (world.grid[index] === PIN) world.grid[index] = EMPTY;
+        }
+      }
+    }
+    return sliding;
+  }
+
+  // 計算世界中剩下多少咖啡。
+  function coffeeLeft(world) {
+    let count = 0;
+    for (let i = 0; i < world.grid.length; i++) if (world.grid[i] === COFFEE) count++;
+    return count;
+  }
+
+  // 推進整個世界一個時間步，並判定輸贏。
+  function stepWorld(world) {
+    if (world.result) {
+      world.tick++;
+      return;
+    }
+    const sliding = stepPins(world);
+    markOccupancy(world);
+    let activity = stepGravity(world);
+    markOccupancy(world);
+    activity += stepMonsters(world);
+    markOccupancy(world);
+    activity += stepLiquids(world);
+    activity += react(world);
+    activity += stepContacts(world);
+    world.tick++;
+    world.quiet = (activity || sliding) ? 0 : world.quiet + 1;
+
+    const deadHuman = world.humans.find(item => !item.alive);
+    if (deadHuman) {
+      finish(world, 'lost', deadHuman.death + ':' + deadHuman.who);
+      return;
+    }
+    const monstersAlive = world.creatures.some(item => item.alive);
+    if (world.quiet >= 40 && !monstersAlive && world.drank >= world.coffeeGoal) {
+      finish(world, 'won', 'all-safe');
+      return;
+    }
+    if (world.quiet >= 40 && world.drank + coffeeLeft(world) < world.coffeeGoal) {
+      finish(world, 'lost', 'no-coffee');
+      return;
+    }
+    const pinsLeft = world.pins.some(pin => pin.state !== 'out');
+    if (world.quiet >= 300 && !pinsLeft) {
+      finish(world, 'lost', monstersAlive ? 'stuck-monster' : 'stuck-coffee');
+    }
+  }
+
+  // 記錄結果，之後只剩動畫。
+  function finish(world, result, reason) {
+    world.result = result;
+    world.reason = reason;
+    world.resultTick = world.tick;
+    world.events.push({ type: result });
+  }
+
+  // ===== 畫面：邏輯解析度 320 × 240，再放大四倍 =====
   const ART_SCALE = 4;
   const BOARD_WIDTH = 320;
   const BOARD_HEIGHT = 240;
-  const PLAYER_SCALE = 2.75;
-  const PLAYER_FEET_Y = 229;
-  const PLAYER_CENTER_X = 128;
-  const PLAYER_COFFEE_EXIT_X = PLAYER_CENTER_X + 20;
-  const THIRD_PLAYER_CENTER_X = 112;
+  const AVATAR_SCALE = 1.5;
   const colors = {
     night: '#4B3F72',
     parchment: '#F6E7C1',
@@ -20,807 +574,344 @@
     stone: '#B8B2A7',
     water: '#5BB4D9',
     gold: '#FFD45C',
-    flower: '#F6F6F6'
+    flower: '#F6F6F6',
+    yellow: '#F4E04D',
+    grass: '#8CC56B',
+    grassDark: '#5E9E4B',
+    leaf: '#3F7A3A',
+    hp: '#E05A47',
+    sp: '#6CC48B',
+    path: '#E8D7A8',
+    pathDark: '#CDB67E'
   };
-  const pins = {
-    coffee: { x: 88, y: 70, length: 36 },
-    trap: { x: 176, y: 103, length: 51 },
-    levelTwoTrap: { x: 151, y: 102, length: 27 },
-    ice: { x: 230, y: 74, length: 27 },
-    levelThreeTrap: { x: 148, y: 115, length: 30 },
-    outlet: { x: 77, y: 114, length: 30 }
+  const DIGITS = {
+    1: ['010', '110', '010', '010', '111'],
+    2: ['110', '001', '010', '100', '111'],
+    3: ['110', '001', '010', '001', '110'],
+    4: ['101', '101', '111', '001', '001'],
+    5: ['111', '100', '110', '001', '110']
+  };
+  const DECOR = {
+    1: [{ type: 'window', c: 6, r: 5 }, { type: 'board', c: 9, r: 13 }, { type: 'clock', c: 30, r: 15 }],
+    2: [{ type: 'clock', c: 16, r: 3 }, { type: 'window', c: 12, r: 18 }, { type: 'poster', c: 33, r: 17 }],
+    3: [{ type: 'board', c: 6, r: 17 }, { type: 'clock', c: 22, r: 3 }, { type: 'window', c: 21, r: 17 }]
   };
 
-  // 繪製加高後的房間外框、牆面及下層地板。
-  function drawRoomShell(ctx) {
-    pixel(ctx, 0, 0, 320, 180, colors.night);
-    pixel(ctx, 5, 5, 310, 170, colors.ink);
-    pixel(ctx, 8, 8, 304, 164, colors.parchmentDark);
-    pixel(ctx, 10, 10, 300, 127, colors.parchment);
-    pixel(ctx, 10, 140, 300, 32, colors.stone);
-    pixel(ctx, 10, 10, 300, 5, colors.woodDark);
-    pixel(ctx, 10, 15, 300, 3, colors.wood);
-    for (let x = 16; x < 310; x += 32) {
-      pixel(ctx, x, 143, 2, 25, colors.parchmentDark);
-      pixel(ctx, x + 12, 168, 12, 2, colors.ink);
-    }
-    detailFrame(ctx, 5, 5, 310, 170);
-    for (let x = 17; x < 286; x += 24) {
-      pixel(ctx, x, 18.5, 13, 0.5, colors.parchmentDark);
-      pixel(ctx, x + 3, 170.5, 16, 0.5, colors.parchment);
-    }
-  }
-
-  // 繪製連續斜面管道，避免液體路徑呈現階梯狀。
-  function drawChute(ctx, startX, startY, endX, endY, width) {
-    const steps = Math.max(1, Math.ceil(Math.hypot(endX - startX, endY - startY) * 2));
-    const layers = [[width + 2, 9, colors.ink], [width + 1, 7.5, colors.wood], [width - 1, 4.5, colors.woodDark]];
-    for (const [span, height, color] of layers) {
-      for (let step = 0; step <= steps; step++) {
-        const progress = step / steps;
-        const x = startX + (endX - startX) * progress;
-        const y = startY + (endY - startY) * progress;
-        pixel(ctx, x - span / 2, y - height / 2, span, height, color);
-      }
-    }
-    for (let step = 0; step <= steps; step++) {
-      const progress = step / steps;
-      const x = startX + (endX - startX) * progress;
-      const y = startY + (endY - startY) * progress;
-      pixel(ctx, x - width / 2, y - 3.5, 0.75, 0.5, colors.parchmentDark);
-    }
-  }
-
-  // 沿著連續管道繪製液體的已行進區段。
-  function drawFlowSegment(ctx, startX, startY, endX, endY, progress, color) {
-    const distance = Math.hypot(endX - startX, endY - startY);
-    const steps = Math.ceil(distance / 4 * Math.min(1, progress));
-    for (let step = 0; step <= steps; step++) {
-      const amount = steps ? step / Math.ceil(distance / 4) : 0;
-      const x = startX + (endX - startX) * amount;
-      const y = startY + (endY - startY) * amount;
-      pixel(ctx, x - 2, y - 2, 5, 5, color);
-      pixel(ctx, x - 1, y - 2, 3, 2, colors.parchmentDark);
-    }
-  }
-
-  // 用四分之一像素畫出金屬框的倒角、亮暗邊與鉚釘。
-  function detailFrame(ctx, x, y, width, height) {
-    pixel(ctx, x + 1, y + 1, width - 2, 0.5, colors.parchment);
-    pixel(ctx, x + 1, y + 1.5, 0.5, height - 3, colors.parchmentDark);
-    pixel(ctx, x + width - 1.5, y + 2, 0.5, height - 3, colors.ink);
-    pixel(ctx, x + 2, y + height - 1.5, width - 3, 0.5, colors.ink);
-    for (const dx of [2.5, width - 3.5]) {
-      for (const dy of [2.5, height - 3.5]) {
-        pixel(ctx, x + dx - 0.5, y + dy - 0.5, 2, 2, colors.ink);
-        pixel(ctx, x + dx, y + dy, 1, 1, colors.stone);
-        pixel(ctx, x + dx, y + dy + 0.5, 1, 0.25, colors.woodDark);
-      }
-    }
-  }
-
-  // 畫出透明冰晶切面與細裂紋，讓原有小人仍清楚可見。
-  function iceFacets(ctx, x, y, width, height) {
-    for (let row = 0; row < 3; row++) {
-      const left = x + 3 + row * width / 5;
-      const top = y + 4 + row * height / 5;
-      for (let step = 0; step < 6; step++) {
-        pixel(ctx, left + step * 0.75, top + step, 0.75, 1, colors.parchment);
-      }
-      pixel(ctx, left + 4, top + 6, 4, 0.5, colors.water);
-    }
-    pixel(ctx, x + 2, y + 3, 0.5, height - 7, colors.flower);
-    pixel(ctx, x + 3, y + 2, width / 3, 0.5, colors.flower);
-  }
-
-  // 繪製陷阱內壁、警示斜紋與底部尖齒。
-  function detailPit(ctx, x, y, width, height) {
-    detailFrame(ctx, x, y, width, height);
-    for (let step = 0; step < 5; step++) {
-      pixel(ctx, x + 9 + step, y + 9 + step * 4, width - 18 - step * 2, 0.5, colors.woodDark);
-    }
-    for (let mark = 0; mark < Math.floor((width - 10) / 7); mark++) {
-      pixel(ctx, x + 6 + mark * 7, y + 3.5, 3, 1, colors.gold);
-      pixel(ctx, x + 7 + mark * 7, y + 4.5, 3, 0.5, colors.gold);
-    }
-    for (let spike = 0; spike < Math.floor((width - 20) / 9); spike++) {
-      const tip = x + 13 + spike * 9;
-      pixel(ctx, tip, y + height - 9, 5, 3, colors.woodDark);
-      pixel(ctx, tip + 1, y + height - 11, 3, 2, colors.stone);
-      pixel(ctx, tip + 2, y + height - 12, 1, 2, colors.parchmentDark);
-    }
-  }
-
-  // 在畫布上繪製像素矩形。
+  // 畫一個實心像素方塊。
   function pixel(ctx, x, y, width, height, color) {
     ctx.fillStyle = color;
-    const left = Math.round(x * ART_SCALE) / ART_SCALE;
-    const top = Math.round(y * ART_SCALE) / ART_SCALE;
-    ctx.fillRect(left, top, Math.round((x + width) * ART_SCALE) / ART_SCALE - left,
-      Math.round((y + height) * ART_SCALE) / ART_SCALE - top);
+    ctx.fillRect(x, y, width, height);
   }
 
-  // 繪製共用咖啡落點、怪物平台與下層組員及陷阱。
-  function drawRoom(ctx, coffeeProgress, game, now, trapOpen, scene) {
-    if (scene && scene.level === 2) {
-      drawSecondRoom(ctx, coffeeProgress, game, now, scene);
-      return;
-    }
-    if (scene && scene.level === 3) {
-      drawThirdRoom(ctx, coffeeProgress, game, now, scene);
-      return;
-    }
-
-    drawRoomShell(ctx);
-    drawTank(ctx, coffeeProgress, game);
-    pixel(ctx, 145, 10, 7, 63, colors.ink);
-    pixel(ctx, 147, 12, 3, 59, colors.woodDark);
-    pixel(ctx, 145, 91, 7, 15, colors.ink);
-    pixel(ctx, 147, 93, 3, 11, colors.woodDark);
-    if (!trapOpen) {
-      pixel(ctx, 172, 97, 60, 10, colors.ink);
-      pixel(ctx, 175, 99, 54, 5, colors.woodDark);
-      pixel(ctx, 175, 99, 54, 2, colors.wood);
-    }
-
-    drawPit(ctx, false);
-    drawCoffeeRoute(ctx);
-    if (game !== 'thaw' && game !== 'won') drawColdDetails(ctx, now);
+  // 依座標算出固定的雜湊值，讓紋理每次都一樣。
+  function hash(x, y, salt) {
+    let value = (x * 374761393 + y * 668265263 + (salt || 0) * 2147483647) | 0;
+    value = (value ^ (value >>> 13)) * 1274126177;
+    return ((value ^ (value >>> 16)) >>> 0) % 1000;
   }
 
-  // 繪製縮小的冰水儲槽，並保留與插銷相連的出口。
-  function drawIceTank(ctx, scene) {
-    pixel(ctx, 220, 22, 80, 41, colors.ink);
-    pixel(ctx, 223, 25, 74, 35, colors.woodDark);
-    pixel(ctx, 227, 29, 66, 27, colors.parchmentDark);
-    if (!scene.iceReleased) {
-      const waterHeight = Math.max(0, 15 - Math.round(15 * scene.iceProgress));
-      if (waterHeight > 0) {
-        const waterTop = 54 - waterHeight;
-        pixel(ctx, 233, waterTop, 54, waterHeight, colors.water);
-        pixel(ctx, 233, waterTop, 54, 3, colors.flower);
-        pixel(ctx, 237, waterTop + 6, 5, 3, colors.parchment);
-        pixel(ctx, 258, waterTop + 9, 6, 3, colors.parchment);
-        pixel(ctx, 278, waterTop + 5, 6, 3, colors.parchmentDark);
+  // 畫出夜空、星星、草地和教室後牆，關卡開始時只畫一次。
+  function paintBackdrop(ctx, world) {
+    pixel(ctx, 0, 0, BOARD_WIDTH, BOARD_HEIGHT, colors.night);
+    for (let i = 0; i < 46; i++) {
+      const x = hash(i, 3, 9) % BOARD_WIDTH;
+      const y = hash(i, 7, 5) % 230;
+      pixel(ctx, x, y, i % 5 === 0 ? 1 : 0.5, i % 5 === 0 ? 1 : 0.5, i % 3 === 0 ? colors.yellow : colors.flower);
+    }
+    pixel(ctx, 0, 228, BOARD_WIDTH, 12, colors.grassDark);
+    pixel(ctx, 0, 228, BOARD_WIDTH, 2, colors.grass);
+    for (let x = 0; x < BOARD_WIDTH; x += 6) pixel(ctx, x + (hash(x, 1) % 3), 230, 1, 1.5, colors.leaf);
+    const grid = world.grid;
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const type = grid[y * COLS + x];
+        const inside = x >= 6 && x < 74 && y >= 4 && y < 56;
+        if (!inside || type === WALL) continue;
+        const px = x * CELL;
+        const py = y * CELL;
+        pixel(ctx, px, py, CELL, CELL, colors.parchment);
+        if (y % 4 === 3) pixel(ctx, px, py + 3.5, CELL, 0.5, colors.parchmentDark);
+        if ((x + (Math.floor(y / 4) % 2) * 2) % 4 === 0 && y % 4 !== 3) pixel(ctx, px, py, 0.5, CELL, colors.parchmentDark);
+        if (y >= 46) pixel(ctx, px, py, CELL, CELL, y === 46 ? colors.wood : colors.pathDark);
+        if (y > 46 && x % 6 === 0) pixel(ctx, px, py, 0.5, CELL, colors.path);
       }
     }
-    pixel(ctx, 220, 22, 80, 5, colors.woodDark);
-    detailFrame(ctx, 220, 22, 80, 41);
-    pixel(ctx, 229, 31, 1, 21, colors.flower);
-    for (let mark = 0; mark < 4; mark++) {
-      pixel(ctx, 288, 34 + mark * 5, mark % 2 ? 2 : 4, 0.5, colors.woodDark);
-    }
-    if (!scene.iceReleased) iceFacets(ctx, 236, 37, 44, 16);
+    for (const item of DECOR[world.def.id] || []) paintDecor(ctx, item.type, item.c * 8, item.r * 8);
   }
 
-  // 繪製第二關的咖啡槽、冰水導流槽、怪物平台與陷阱。
-  function drawSecondRoom(ctx, coffeeProgress, game, now, scene) {
-    drawRoomShell(ctx);
-    drawTank(ctx, coffeeProgress, game);
-    drawIceTank(ctx, scene);
-
-    pixel(ctx, 123, 10, 7, 64, colors.ink);
-    pixel(ctx, 125, 12, 3, 60, colors.woodDark);
-    pixel(ctx, 123, 93, 7, 31, colors.ink);
-    pixel(ctx, 125, 95, 3, 27, colors.woodDark);
-    if (!scene.trapOpen) {
-      pixel(ctx, 140, 97, 64, 10, colors.ink);
-      pixel(ctx, 143, 99, 58, 5, colors.woodDark);
-      pixel(ctx, 143, 99, 58, 2, colors.wood);
+  // 畫教室牆上的窗戶、黑板、時鐘和海報。
+  function paintDecor(ctx, type, x, y) {
+    if (type === 'window') {
+      pixel(ctx, x, y, 20, 16, colors.woodDark);
+      pixel(ctx, x + 1.5, y + 1.5, 17, 13, colors.night);
+      pixel(ctx, x + 9.25, y + 1.5, 1.5, 13, colors.woodDark);
+      pixel(ctx, x + 1.5, y + 7.25, 17, 1.5, colors.woodDark);
+      pixel(ctx, x + 4, y + 3.5, 1, 1, colors.yellow);
+      pixel(ctx, x + 14, y + 10, 0.75, 0.75, colors.flower);
+      pixel(ctx, x + 13, y + 3, 3, 3, colors.parchment);
+      pixel(ctx, x + 14, y + 3, 2, 2, colors.night);
+    } else if (type === 'board') {
+      pixel(ctx, x, y, 34, 18, colors.woodDark);
+      pixel(ctx, x + 1.5, y + 1.5, 31, 14, colors.leaf);
+      pixel(ctx, x + 4, y + 5, 12, 0.75, colors.flower);
+      pixel(ctx, x + 4, y + 8, 18, 0.75, colors.parchmentDark);
+      pixel(ctx, x + 4, y + 11, 9, 0.75, colors.flower);
+      pixel(ctx, x + 24, y + 4, 5, 5, colors.hp);
+      pixel(ctx, x + 25, y + 5, 3, 3, colors.leaf);
+      pixel(ctx, x + 6, y + 16.5, 4, 1, colors.flower);
+    } else if (type === 'clock') {
+      pixel(ctx, x + 2, y, 8, 12, colors.woodDark);
+      pixel(ctx, x, y + 2, 12, 8, colors.woodDark);
+      pixel(ctx, x + 2.5, y + 1.5, 7, 9, colors.flower);
+      pixel(ctx, x + 1.5, y + 2.5, 9, 7, colors.flower);
+      pixel(ctx, x + 5.5, y + 3, 1, 3.5, colors.ink);
+      pixel(ctx, x + 5.5, y + 5.5, 3, 1, colors.hp);
+    } else if (type === 'poster') {
+      pixel(ctx, x, y, 16, 20, colors.ink);
+      pixel(ctx, x + 1, y + 1, 14, 18, colors.yellow);
+      pixel(ctx, x + 3, y + 3, 10, 6, colors.hp);
+      pixel(ctx, x + 6, y + 4, 4, 4, colors.flower);
+      pixel(ctx, x + 3, y + 12, 10, 1, colors.ink);
+      pixel(ctx, x + 3, y + 15, 7, 1, colors.ink);
     }
-    drawPit(ctx, true);
-    drawSecondCoffeeRoute(ctx);
-    drawSecondWaterRoute(ctx, scene);
-
-    if (game !== 'thaw' && game !== 'won') drawColdDetails(ctx, now);
   }
 
-  // 繪製第三關的大魔王、咖啡暫存槽及四根插銷對應的路徑。
-  function drawThirdRoom(ctx, coffeeProgress, game, now, scene) {
-    drawRoomShell(ctx);
-    drawTank(ctx, coffeeProgress, game, scene);
-    drawIceTank(ctx, scene);
-
-    pixel(ctx, 171, 132, 82, 40, colors.ink);
-    pixel(ctx, 175, 136, 74, 32, colors.woodDark);
-    pixel(ctx, 179, 140, 66, 24, colors.night);
-    detailPit(ctx, 171, 132, 82, 40);
-    if (!scene.trapOpen) {
-      pixel(ctx, 148, 113, 105, 11, colors.ink);
-      pixel(ctx, 151, 115, 99, 5, colors.woodDark);
-      pixel(ctx, 151, 115, 99, 2, colors.wood);
-    }
-    drawThirdCoffeeRoute(ctx, scene);
-    drawThirdWaterRoute(ctx);
-    if (game !== 'thaw' && game !== 'won') drawColdDetails(ctx, now, 112);
-  }
-
-  // 繪製玩家上方的咖啡暫存槽及通往底部出口的重力路徑。
-  function drawThirdCoffeeRoute(ctx, scene) {
-    pixel(ctx, 63, 94, 53, 28, colors.ink);
-    pixel(ctx, 66, 97, 47, 21, colors.woodDark);
-    pixel(ctx, 69, 100, 41, 15, colors.parchmentDark);
-    pixel(ctx, 66, 97, 3, 22, colors.wood);
-    pixel(ctx, 110, 97, 3, 3, colors.wood);
-    pixel(ctx, 110, 115, 3, 4, colors.wood);
-
-    let coffeeHeight = 0;
-    if (scene.coffeeStored && scene.outletOpen) {
-      coffeeHeight = Math.round(10 * (1 - scene.coffeeProgress));
-    } else if (scene.coffeeStored) {
-      coffeeHeight = 10;
-    } else if (scene.state === 'coffee-store') {
-      coffeeHeight = Math.round(10 * scene.coffeeProgress);
-    }
-    if (coffeeHeight > 0) {
-      pixel(ctx, 70, 111 - coffeeHeight, 39, coffeeHeight, colors.woodDark);
-      pixel(ctx, 72, 111 - coffeeHeight, 34, 1, colors.wood);
-      pixel(ctx, 74, 111.5 - coffeeHeight, 11, 0.5, colors.parchmentDark);
-    }
-    detailFrame(ctx, 63, 94, 53, 28);
-
-    drawChute(ctx, 110, 76, 184, 83, 7);
-    drawChute(ctx, 184, 83, 146, 97, 7);
-    drawChute(ctx, 146, 97, 102, 109, 7);
-    drawChute(ctx, 102, 109, 92, 114, 7);
-    if (scene.outletOpen) drawChute(ctx, 92, 114, 92, 138, 7);
-  }
-
-  // 繪製冰水沿著斜槽下落並淋向大魔王的導流槽。
-  function drawThirdWaterRoute(ctx) {
-    drawChute(ctx, 243, 56, 243, 78, 6);
-    drawChute(ctx, 243, 78, 202, 86, 6);
-    drawChute(ctx, 202, 86, 202, 96, 6);
-  }
-
-  // 繪製帶有尖角王冠和披風的大型作業大魔王及其結冰效果。
-  function drawBoss(ctx, x, y, now, mode, freezeAmount) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(0.75, 0.5625);
-    ctx.translate(-x, -y);
-    const gulp = mode === 'drinking' ? Math.floor(now / 130) % 2 : 0;
-    pixel(ctx, x - 5, y + 11, 82, 51, colors.ink);
-    pixel(ctx, x, y + 8, 72, 48, colors.roofDark);
-    pixel(ctx, x + 5, y + 13, 62, 35, colors.roof);
-    pixel(ctx, x + 5, y + 45, 62, 12, colors.woodDark);
-    pixel(ctx, x + 11, y + 53, 14, 8, colors.ink);
-    pixel(ctx, x + 48, y + 53, 14, 8, colors.ink);
-    pixel(ctx, x + 12, y + 54, 10, 5, colors.wood);
-    pixel(ctx, x + 51, y + 54, 10, 5, colors.wood);
-    pixel(ctx, x + 7, y + 9, 15, 8, colors.gold);
-    pixel(ctx, x + 26, y + 4, 18, 12, colors.gold);
-    pixel(ctx, x + 50, y + 9, 15, 8, colors.gold);
-    pixel(ctx, x + 11, y + 11, 7, 4, colors.woodDark);
-    pixel(ctx, x + 31, y + 7, 8, 7, colors.parchment);
-    pixel(ctx, x + 55, y + 11, 7, 4, colors.woodDark);
-    pixel(ctx, x + 13, y + 25, 11, 9, colors.ink);
-    pixel(ctx, x + 49, y + 25, 11, 9, colors.ink);
-    pixel(ctx, x + 16, y + 27, 5, 4, colors.flower);
-    pixel(ctx, x + 52, y + 27, 5, 4, colors.flower);
-    pixel(ctx, x + 25, y + 39 - gulp, 25, mode === 'drinking' ? 9 : 5, colors.ink);
-    pixel(ctx, x + 29, y + 40 - gulp, 5, 3, colors.flower);
-    pixel(ctx, x + 39, y + 40 - gulp, 5, 3, colors.flower);
-    pixel(ctx, x - 10, y + 25, 10, 23, colors.ink);
-    pixel(ctx, x - 8, y + 28, 8, 17, colors.wood);
-    pixel(ctx, x + 72, y + 25, 10, 23, colors.ink);
-    pixel(ctx, x + 74, y + 28, 8, 17, colors.wood);
-
-    for (let fold = 0; fold < 5; fold++) {
-      pixel(ctx, x + 8 + fold * 12, y + 47, 1, 7, colors.roofDark);
-      pixel(ctx, x + 9 + fold * 12, y + 46, 0.5, 6, colors.wood);
-    }
-    pixel(ctx, x + 6, y + 18, 59, 0.75, colors.parchmentDark);
-    pixel(ctx, x + 7, y + 19, 0.75, 22, colors.wood);
-    pixel(ctx, x + 14, y + 23, 12, 1, colors.roofDark);
-    pixel(ctx, x + 47, y + 23, 12, 1, colors.roofDark);
-    pixel(ctx, x + 17, y + 27, 2, 1, colors.parchment);
-    pixel(ctx, x + 53, y + 27, 2, 1, colors.parchment);
-    pixel(ctx, x + 34, y + 9, 3, 5, colors.roofDark);
-    pixel(ctx, x + 35, y + 9, 1, 2, colors.flower);
-    for (const jewelX of [12, 32, 54]) pixel(ctx, x + jewelX, y + 11, 4, 0.75, colors.flower);
-    pixel(ctx, x + 31, y + 35, 12, 0.75, colors.woodDark);
-
-    if (mode === 'belch') {
-      pixel(ctx, x + 80, y + 3, 6, 6, colors.parchment);
-      pixel(ctx, x + 87, y - 7, 5, 5, colors.parchmentDark);
-      pixel(ctx, x + 93, y - 15, 4, 4, colors.flower);
-    } else if (mode === 'drinking') {
-      pixel(ctx, x - 18, y + 33 - gulp, 12, 12, colors.woodDark);
-      pixel(ctx, x - 16, y + 35 - gulp, 8, 4, colors.parchmentDark);
-    }
-
-    if (freezeAmount > 0) {
-      ctx.save();
-      ctx.globalAlpha = 0.74 * freezeAmount;
-      pixel(ctx, x - 8, y + 7, 78, 56, colors.water);
-      ctx.restore();
-      pixel(ctx, x - 9, y + 10, 3, 45, colors.night);
-      pixel(ctx, x + 68, y + 10, 3, 45, colors.night);
-      pixel(ctx, x - 4, y + 5, 70, 3, colors.flower);
-      pixel(ctx, x + 5, y + 17, 15, 3, colors.parchment);
-      pixel(ctx, x + 48, y + 43, 14, 3, colors.flower);
-      const sparkle = Math.floor(now / 120) % 4;
-      pixel(ctx, x - 13, y + 21 + sparkle, 5, 5, colors.flower);
-      pixel(ctx, x + 70, y + 35 - sparkle, 5, 5, colors.parchment);
-      iceFacets(ctx, x - 6, y + 7, 76, 53);
-      if (mode === 'coffee-blocked') {
-        pixel(ctx, x + 34, y + 20, 3, 17, colors.ink);
-        pixel(ctx, x + 27, y + 33, 12, 3, colors.ink);
+  // 把牆畫成棕色磚塊，靠室內那一側加上深色輪廓與亮邊。
+  function paintWalls(ctx, world) {
+    const grid = world.grid;
+    const wallAt = (x, y) => x < 0 || y < 0 || x >= COLS || y >= ROWS || grid[y * COLS + x] === WALL || grid[y * COLS + x] === PIN;
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        if (grid[y * COLS + x] !== WALL) continue;
+        const px = x * CELL;
+        const py = y * CELL;
+        const row = Math.floor(y / 2);
+        const offset = row % 2 ? 2 : 0;
+        pixel(ctx, px, py, CELL, CELL, hash(Math.floor((x + offset) / 4), row, 2) % 3 === 0 ? colors.woodDark : colors.wood);
+        if (y % 2 === 1) pixel(ctx, px, py + 3.25, CELL, 0.75, colors.ink);
+        if ((x + offset) % 4 === 0) pixel(ctx, px, py, 0.75, CELL, colors.ink);
+        if (y % 2 === 0) pixel(ctx, px, py, CELL, 0.5, colors.parchmentDark);
+        if (!wallAt(x, y - 1)) pixel(ctx, px, py, CELL, 1, colors.parchmentDark);
+        if (!wallAt(x, y + 1)) pixel(ctx, px, py + 3, CELL, 1, colors.ink);
+        if (!wallAt(x - 1, y)) pixel(ctx, px, py, 1, CELL, colors.parchmentDark);
+        if (!wallAt(x + 1, y)) pixel(ctx, px + 3, py, 1, CELL, colors.ink);
       }
     }
-    ctx.restore();
   }
 
-  // 繪製第三關咖啡流入暫存槽，或由底部出口落向玩家的動畫。
-  function drawThirdCoffeeFlow(ctx, progress, game, now, scene) {
-    const failed = game === 'failure' || game === 'failed';
-    const intercepted = game === 'coffee-intercept' || failed && scene.failureReason === 'intercept';
-    const blockedBoss = game === 'coffee-blocked-boss' ||
-      failed && scene.failureReason === 'boss';
-    const moving = scene.coffeeReleased &&
-      (game === 'coffee-store' || game === 'coffee-fall' || game === 'thaw' || game === 'won' || failed);
-    if (!moving && !intercepted && !blockedBoss) return;
-
-    if (scene.coffeeStored && scene.outletOpen && game !== 'coffee-store') {
-      drawFlowSegment(ctx, 92, 114, 92, 138, progress, colors.woodDark);
-    } else if (intercepted || blockedBoss) {
-      drawFlowSegment(ctx, 110, 76, 184, 83, Math.min(1, progress / 0.55), colors.woodDark);
-    } else {
-      drawFlowSegment(ctx, 110, 76, 184, 83, Math.min(1, progress / 0.38), colors.woodDark);
-      if (progress > 0.38) {
-        drawFlowSegment(ctx, 184, 83, 146, 97, Math.min(1, (progress - 0.38) / 0.21), colors.woodDark);
+  // 依液體種類與表面位置畫出每一格，表面會有亮邊與泡沫。
+  function paintCells(ctx, world, now) {
+    const grid = world.grid;
+    const frame = Math.floor(now / 140);
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const type = grid[y * COLS + x];
+        if (type === EMPTY || type === WALL || type === PIN) continue;
+        const px = x * CELL;
+        const py = y * CELL;
+        const above = y > 0 ? grid[(y - 1) * COLS + x] : WALL;
+        const surface = above !== type && !isSolid(above) && above !== STONE;
+        if (type === WATER) {
+          pixel(ctx, px, py, CELL, CELL, colors.water);
+          if (hash(x, y, frame % 4) % 9 === 0) pixel(ctx, px + 1, py + 1.5, 1.5, 0.5, colors.flower);
+          if (surface) {
+            pixel(ctx, px, py, CELL, 1, colors.flower);
+            if ((x + frame) % 3 === 0) pixel(ctx, px + 1, py - 0.5, 2, 0.5, colors.flower);
+          }
+        } else if (type === COFFEE) {
+          pixel(ctx, px, py, CELL, CELL, colors.woodDark);
+          if (hash(x, y, frame % 3) % 7 === 0) pixel(ctx, px + 1, py + 1, 1.5, 1.5, colors.wood);
+          if (surface) {
+            pixel(ctx, px, py, CELL, 1.25, colors.parchmentDark);
+            if (hash(x, frame, 4) % 3 === 0) pixel(ctx, px + 0.5, py - 0.75, 1.5, 0.75, colors.parchment);
+          }
+        } else if (type === LAVA) {
+          const glow = hash(x, y, frame) % 5;
+          pixel(ctx, px, py, CELL, CELL, glow === 0 ? colors.hp : colors.roof);
+          if (glow === 1) pixel(ctx, px + 1, py + 1, 1.5, 1.5, colors.gold);
+          if (hash(x, y, 1) % 6 === 0) pixel(ctx, px + 2.5, py + 2.5, 1, 1, colors.roofDark);
+          if (surface) {
+            pixel(ctx, px, py, CELL, 1, colors.gold);
+            if (hash(x, frame, 2) % 11 === 0) pixel(ctx, px + 1.5, py - 2 - (frame % 3), 1, 1, colors.gold);
+          }
+        } else if (type === STONE) {
+          pixel(ctx, px, py, CELL, CELL, colors.stone);
+          if (hash(x, y, 3) % 4 === 0) pixel(ctx, px + 1, py + 1.5, 1, 1, colors.ink);
+          if (hash(x, y, 8) % 5 === 0) pixel(ctx, px + 2.5, py + 0.5, 1, 1, colors.flower);
+          if (surface) pixel(ctx, px, py, CELL, 0.75, colors.ink);
+        }
       }
-      if (progress > 0.59) {
-        drawFlowSegment(ctx, 146, 97, 102, 109, Math.min(1, (progress - 0.59) / 0.24), colors.woodDark);
-      }
-      if (progress > 0.83) {
-        drawFlowSegment(ctx, 102, 109, 92, 114, Math.min(1, (progress - 0.83) / 0.06), colors.woodDark);
-      }
-      if (game !== 'coffee-store' && progress > 0.89) {
-        drawFlowSegment(ctx, 92, 114, 92, 138, Math.min(1, (progress - 0.89) / 0.11), colors.woodDark);
-      }
-    }
-
-    const steam = Math.floor((now / 110) % 4);
-    pixel(ctx, 109, 65 - steam, 3, 5, colors.parchment);
-    pixel(ctx, 121, 63 + steam, 3, 5, colors.parchmentDark);
-
-    if (intercepted && progress > 0.3) {
-      const gulp = Math.floor((now / 95) % 3);
-      const bossX = scene.monsterEscaped ? 108 : 184;
-      pixel(ctx, bossX + 3, 63 - gulp, 8, 8, colors.wood);
-      pixel(ctx, bossX + 16, 59 - gulp, 5, 5, colors.parchmentDark);
-    } else if (blockedBoss && progress > 0.3) {
-      const spark = Math.floor((now / 55) % 4);
-      pixel(ctx, 178 - spark, 80, 7, 5, colors.wood);
-      pixel(ctx, 191 + spark, 85, 6, 4, colors.parchment);
     }
   }
 
-  // 在第三關通關時播放像素煙火與跳躍彩帶。
-  function drawFinalCelebration(ctx, elapsed, centerX) {
-    const burst = Math.floor(elapsed / 140);
-    const colorsList = [colors.gold, colors.flower, colors.water, colors.roof];
-    for (let index = 0; index < 18; index++) {
-      const x = centerX - 44 + (index * 23 + burst * (index % 4 + 1)) % 88;
-      const y = 130 + (index * 11 + burst * 5) % 18;
-      const size = index % 3 === 0 ? 5 : 3;
-      pixel(ctx, x, y, size, size, colorsList[(index + burst) % colorsList.length]);
-      if (index % 4 === 0) {
-        pixel(ctx, x - 3, y + 1, 2, 2, colors.flower);
-        pixel(ctx, x + size + 1, y + 1, 2, 2, colors.flower);
-      }
-    }
-    const twinkle = Math.floor(elapsed / 220) % 2;
-    pixel(ctx, centerX - 25, 133 + twinkle * 4, 7, 7, colors.gold);
-    pixel(ctx, centerX + 18, 131 - twinkle * 3, 7, 7, colors.gold);
-    pixel(ctx, centerX - 4, 141 + twinkle * 3, 8, 8, colors.flower);
-  }
-
-  // 繪製咖啡從儲槽經過怪物平台再流向玩家的槽道。
-  function drawSecondCoffeeRoute(ctx) {
-    drawChute(ctx, 110, 76, 163, 83, 7);
-    drawChute(ctx, 163, 83, 142, 124, 7);
-    drawChute(ctx, 142, 124, PLAYER_COFFEE_EXIT_X, 126, 7);
-  }
-
-  // 繪製冰水槽通往怪物平台的導流槽及落水口。
-  function drawSecondWaterRoute(ctx, scene) {
-    drawChute(ctx, 243, 56, 243, 78, 6);
-    drawChute(ctx, 243, 78, 165, 86, 6);
-    drawChute(ctx, 165, 86, 165, 105, 6);
-
-    if (scene.iceReleased && !scene.monsterFrozen) {
-      pixel(ctx, 158, 107, 18, 5, colors.water);
-      pixel(ctx, 162, 107, 10, 2, colors.flower);
+  // 畫一疊課本，封面三種顏色，側面是書頁線。
+  function paintBook(ctx, book) {
+    const x = book.x * CELL;
+    const y = book.y * CELL;
+    const width = book.w * CELL;
+    const height = book.h * CELL;
+    const covers = [colors.roof, colors.water, colors.sp, colors.yellow];
+    const bands = Math.max(2, Math.round(height / 6));
+    const band = height / bands;
+    for (let i = 0; i < bands; i++) {
+      const inset = (i % 2) * 1.5;
+      const top = y + i * band;
+      pixel(ctx, x + inset, top, width - 1.5, band, colors.ink);
+      pixel(ctx, x + inset + 0.75, top + 0.75, width - 3, band - 1.5, covers[i % covers.length]);
+      pixel(ctx, x + inset + width - 7, top + 1.25, 4.5, band - 2.5, colors.parchment);
+      for (let line = 1; line < band - 2; line += 1.5) pixel(ctx, x + inset + width - 6.5, top + 1 + line, 3.5, 0.4, colors.parchmentDark);
+      pixel(ctx, x + inset + 3, top + band / 2 - 0.5, 6, 1, colors.parchment);
     }
   }
 
-  // 讓冰水沿導流槽淋向作業怪物，並在接觸時結成冰塊。
-  function drawIceFlow(ctx, progress, now, level) {
-    const targetX = level === 3 ? 202 : 165;
-    const outletY = 78;
-    const targetY = 86;
-    const endY = level === 3 ? 96 : 105;
-    if (progress <= 0.18) {
-      drawFlowSegment(ctx, 243, 56, 243, outletY, progress / 0.18, colors.water);
-    } else {
-      drawFlowSegment(ctx, 243, 56, 243, outletY, 1, colors.water);
-      if (progress <= 0.78) {
-        drawFlowSegment(ctx, 243, outletY, targetX, targetY, (progress - 0.18) / 0.6, colors.water);
+  // 畫作業怪物或期末大魔王，死亡時改畫燒焦或壓扁的樣子。
+  function paintMonster(ctx, monster, world, now) {
+    const x = monster.x * CELL;
+    const y = monster.y * CELL;
+    const width = monster.w * CELL;
+    const height = monster.h * CELL;
+    const since = world.tick - monster.deathTick;
+    if (!monster.alive) {
+      if (since > 70) return;
+      const fade = Math.min(1, since / 60);
+      if (monster.death === 'burned') {
+        const shrink = height * (1 - fade * 0.6);
+        pixel(ctx, x + 2, y + height - shrink, width - 4, shrink, colors.ink);
+        pixel(ctx, x + 6, y + height - shrink + 4, 3, 2, colors.hp);
+        pixel(ctx, x + width - 9, y + height - shrink + 4, 3, 2, colors.hp);
       } else {
-        drawFlowSegment(ctx, 243, outletY, targetX, targetY, 1, colors.water);
-        drawFlowSegment(ctx, targetX, targetY, targetX, endY, (progress - 0.78) / 0.22, colors.water);
-        const splash = Math.floor((now / 50) % 4);
-        pixel(ctx, targetX - 8 - splash, endY - 2, 4, 4, colors.water);
-        pixel(ctx, targetX + 6 + splash, endY, 4, 3, colors.parchment);
+        pixel(ctx, x - 2, y + height - 3, width + 4, 3, colors.parchment);
+        pixel(ctx, x - 2, y + height - 3, width + 4, 0.75, colors.ink);
+        for (let i = 0; i < 4; i++) pixel(ctx, x + i * 7 - since * 0.4 * (i % 2 ? 1 : -1), y + height - 8 - since * 0.5 + i * 2, 4, 3, colors.parchment);
       }
-    }
-  }
-
-  // 繪製第二關咖啡流動，並呈現怪物攔截或冰塊阻擋。
-  function drawSecondCoffeeFlow(ctx, progress, game, now, scene) {
-    const failed = game === 'failure' || game === 'failed';
-    if (game !== 'coffee-intercept' && game !== 'coffee-blocked' && game !== 'coffee-fall' && game !== 'thaw' && game !== 'won' && !failed) return;
-
-    const blocked = game === 'coffee-blocked' || failed && scene.monsterFrozen && !scene.monsterCleared;
-    const intercepted = game === 'coffee-intercept' || failed && (!scene.monsterFrozen || scene.monsterEscaped);
-    const routeProgress = intercepted || blocked ? Math.min(1, progress / 0.55) : progress;
-    drawFlowSegment(ctx, 110, 76, 163, 83, Math.min(1, routeProgress / 0.4), colors.woodDark);
-
-    if (!intercepted && !blocked && progress > 0.4) {
-      const secondProgress = Math.min(1, (progress - 0.4) / 0.6);
-      if (secondProgress <= 0.62) {
-        drawFlowSegment(ctx, 163, 83, 142, 124, secondProgress / 0.62, colors.woodDark);
-      } else {
-        drawFlowSegment(ctx, 163, 83, 142, 124, 1, colors.woodDark);
-        drawFlowSegment(ctx, 142, 124, PLAYER_COFFEE_EXIT_X, 126, (secondProgress - 0.62) / 0.38, colors.woodDark);
-      }
-    }
-
-    const steam = Math.floor((now / 120) % 4);
-    pixel(ctx, 109, 65 - steam, 3, 5, colors.parchment);
-    pixel(ctx, 121, 63 + steam, 3, 5, colors.parchmentDark);
-    if (intercepted && progress > 0.35) {
-      const gulp = Math.floor((now / 90) % 3);
-      const monsterX = scene.monsterEscaped ? 88 : 150;
-      pixel(ctx, monsterX + 14, 81 - gulp, 6, 6, colors.wood);
-      pixel(ctx, monsterX + 29, 79 - gulp, 4, 4, colors.parchmentDark);
-    } else if (blocked && progress > 0.45) {
-      const splash = Math.floor((now / 55) % 4);
-      pixel(ctx, 157 - splash, 83, 6, 5, colors.wood);
-      pixel(ctx, 167 + splash, 88, 5, 4, colors.parchment);
-      pixel(ctx, 176 - splash, 79, 4, 4, colors.water);
-    } else if (!intercepted && !blocked) {
-      const activeSlope = Math.floor(now / 90) % 3;
-      const amount = (now % 90) / 90;
-      const startX = activeSlope === 0 ? 110 : activeSlope === 1 ? 163 : 142;
-      const startY = activeSlope === 0 ? 76 : activeSlope === 1 ? 83 : 124;
-      const endX = activeSlope === 0 ? 163 : activeSlope === 1 ? 142 : PLAYER_COFFEE_EXIT_X;
-      const endY = activeSlope === 0 ? 83 : activeSlope === 1 ? 124 : 126;
-      pixel(ctx, startX + (endX - startX) * amount,
-        startY + (endY - startY) * amount, 4, 6, colors.woodDark);
-    }
-
-    if (!intercepted && !blocked && progress > 0.72) {
-      const splash = Math.floor((progress - 0.72) * 42);
-      pixel(ctx, PLAYER_COFFEE_EXIT_X - 8 - splash, 126, 11, 4, colors.woodDark);
-      pixel(ctx, PLAYER_COFFEE_EXIT_X + 5 + splash, 126, 10, 4, colors.wood);
-      pixel(ctx, PLAYER_COFFEE_EXIT_X, 120 - Math.floor((now / 55) % 4), 5, 5, colors.parchment);
-      pixel(ctx, PLAYER_COFFEE_EXIT_X - 16 - splash, 119 - Math.floor((now / 75) % 3), 4, 4, colors.wood);
-      pixel(ctx, PLAYER_COFFEE_EXIT_X + 11 + splash, 118 - Math.floor((now / 65) % 3), 4, 4, colors.woodDark);
-    }
-  }
-
-  // 繪製左上獨立咖啡儲槽及下降的液面。
-  function drawTank(ctx, coffeeProgress, game, scene) {
-    pixel(ctx, 17, 22, 112, 45, colors.ink);
-    pixel(ctx, 20, 25, 106, 39, colors.woodDark);
-    pixel(ctx, 24, 29, 98, 31, colors.wood);
-    pixel(ctx, 28, 33, 90, 23, colors.parchmentDark);
-
-    const pouring = game === 'coffee-intercept' || game === 'coffee-blocked' ||
-      game === 'coffee-blocked-boss' || game === 'coffee-store' || game === 'coffee-fall' ||
-      game === 'thaw' || game === 'won' || game === 'failure' || game === 'failed';
-    const thirdSourceDrained = scene && scene.level === 3 && scene.coffeeReleased;
-    const progress = thirdSourceDrained ? 1 : (pouring ? coffeeProgress : 0);
-    const liquidHeight = Math.round(18 * (1 - progress));
-    if (liquidHeight > 0) {
-      const liquidY = 56 - liquidHeight;
-      pixel(ctx, 67, liquidY, 45, liquidHeight, colors.woodDark);
-      pixel(ctx, 67, liquidY, 45, 3, colors.wood);
-      for (let x = 71; x < 107; x += 12) {
-        pixel(ctx, x + Math.floor((Math.sin(x + coffeeProgress * 15) + 1) * 2), liquidY + 4, 6, 2, colors.parchmentDark);
-      }
-    }
-
-    pixel(ctx, 17, 22, 112, 5, colors.woodDark);
-    pixel(ctx, 98, 54, 29, 30, colors.ink);
-    pixel(ctx, 101, 55, 23, 27, colors.woodDark);
-    pixel(ctx, 104, 57, 17, 23, colors.wood);
-    pixel(ctx, 105, 57, 15, 4, colors.parchmentDark);
-    pixel(ctx, 17, 22, 7, 42, colors.woodDark);
-    pixel(ctx, 125, 22, 4, 40, colors.woodDark);
-    detailFrame(ctx, 17, 22, 112, 45);
-    pixel(ctx, 30, 34, 1, 20, colors.parchment);
-    pixel(ctx, 32, 34, 17, 0.5, colors.parchment);
-    for (let mark = 0; mark < 4; mark++) {
-      pixel(ctx, 114, 36 + mark * 5, mark % 2 ? 2 : 4, 0.5, colors.parchment);
-    }
-    detailFrame(ctx, 98, 54, 29, 30);
-    pixel(ctx, 106, 63, 0.5, 15, colors.parchmentDark);
-  }
-
-  // 以連續下坡的像素槽道連接咖啡出口、怪物平台與玩家。
-  function drawCoffeeRoute(ctx) {
-    drawChute(ctx, 119, 76, 174, 87, 7);
-    drawChute(ctx, 174, 87, PLAYER_COFFEE_EXIT_X, 126, 7);
-  }
-
-  // 讓咖啡在錯誤路徑被怪物喝掉，或沿同一重力路徑落向組員。
-  function drawCoffeeFlow(ctx, progress, game, now) {
-    if (game !== 'coffee-intercept' && game !== 'coffee-fall' && game !== 'thaw' && game !== 'won') return;
-
-    const intercepted = game === 'coffee-intercept';
-    const firstLegProgress = intercepted ? progress : Math.min(1, progress / 0.42);
-    drawFlowSegment(ctx, 119, 76, 174, 87, firstLegProgress, colors.woodDark);
-
-    if (!intercepted && progress > 0.42) {
-      const secondLegProgress = Math.min(1, (progress - 0.42) / 0.58);
-      drawFlowSegment(ctx, 174, 87, PLAYER_COFFEE_EXIT_X, 126, secondLegProgress, colors.woodDark);
-    }
-
-    const steam = Math.floor((now / 120) % 4);
-    pixel(ctx, 115, 64 - steam, 3, 5, colors.parchment);
-    pixel(ctx, 126, 62 + steam, 3, 5, colors.parchmentDark);
-    const dropStep = Math.floor(now / 90) % (intercepted ? 9 : 2);
-    if (intercepted) {
-      const dropX = 121 + dropStep * 6;
-      pixel(ctx, dropX, 79 + dropStep, 4, 6, colors.woodDark);
-      pixel(ctx, dropX + 1, 80 + dropStep, 2, 2, colors.parchmentDark);
-    } else {
-      const amount = (now % 90) / 90;
-      const startX = dropStep ? 174 : 119;
-      const startY = dropStep ? 87 : 76;
-      const endX = dropStep ? PLAYER_COFFEE_EXIT_X : 174;
-      const endY = dropStep ? 126 : 87;
-      pixel(ctx, startX + (endX - startX) * amount,
-        startY + (endY - startY) * amount, 4, 6, colors.woodDark);
-    }
-
-    if (intercepted && progress > 0.25) {
-      const gulp = Math.floor((now / 90) % 3);
-      pixel(ctx, 191, 81 - gulp, 6, 6, colors.wood);
-      pixel(ctx, 207, 79 - gulp, 4, 4, colors.parchmentDark);
-    } else if (!intercepted && progress > 0.72) {
-      const splash = Math.floor((progress - 0.72) * 42);
-      pixel(ctx, PLAYER_COFFEE_EXIT_X - 8 - splash, 126, 11, 4, colors.woodDark);
-      pixel(ctx, PLAYER_COFFEE_EXIT_X + 5 + splash, 126, 10, 4, colors.wood);
-      pixel(ctx, PLAYER_COFFEE_EXIT_X, 120 - Math.floor((now / 55) % 4), 5, 5, colors.parchment);
-      pixel(ctx, PLAYER_COFFEE_EXIT_X - 16 - splash, 119 - Math.floor((now / 75) % 3), 4, 4, colors.wood);
-      pixel(ctx, PLAYER_COFFEE_EXIT_X + 11 + splash, 118 - Math.floor((now / 65) % 3), 4, 4, colors.woodDark);
-    }
-  }
-
-  // 繪製由怪物平台斜向連通的下層陷阱。
-  function drawPit(ctx, levelTwo) {
-    if (levelTwo) {
-      pixel(ctx, 153, 114, 80, 54, colors.ink);
-      pixel(ctx, 157, 118, 72, 46, colors.woodDark);
-      pixel(ctx, 161, 122, 64, 38, colors.night);
-      pixel(ctx, 164, 158, 56, 2, colors.woodDark);
-      detailPit(ctx, 153, 114, 80, 54);
       return;
     }
-
-    pixel(ctx, 208, 112, 78, 54, colors.ink);
-    pixel(ctx, 212, 116, 70, 46, colors.woodDark);
-    pixel(ctx, 216, 120, 62, 38, colors.night);
-    pixel(ctx, 220, 158, 54, 2, colors.woodDark);
-    detailPit(ctx, 208, 112, 78, 54);
-  }
-
-  // 繪製組員腳邊的冰霜與飄動寒氣。
-  function drawColdDetails(ctx, now, centerX) {
-    const glint = Math.floor(now / 450) % 2;
-    centerX = centerX === undefined ? 128 : centerX;
-    pixel(ctx, centerX - 25, 167, 10, 3, colors.water);
-    pixel(ctx, centerX + 13, 167, 12, 3, colors.water);
-    pixel(ctx, centerX - 24, 123 + glint, 3, 7, colors.water);
-    pixel(ctx, centerX + 17, 119 + (1 - glint), 3, 8, colors.flower);
-  }
-
-
-  // 繪製粗金色插銷、深色輪廓與圓形拉環。
-  function drawPin(ctx, pin, shift, shaking) {
-    const x = pin.x + shift, y = pin.y + shaking, shaft = pin.length;
-    pixel(ctx, x - 1, y - 3, shaft + 8, 6, colors.ink);
-    pixel(ctx, x, y - 2.25, shaft + 6, 4.5, colors.wood);
-    pixel(ctx, x, y - 1.75, shaft + 6, 3, colors.gold);
-    pixel(ctx, x + 1, y - 1.5, shaft - 1, 0.5, colors.flower);
-    pixel(ctx, x + 2, y + 1.25, shaft - 2, 0.5, colors.woodDark);
-    for (let notch = 4; notch < shaft - 2; notch += 6) {
-      pixel(ctx, x + notch, y - 1, 0.5, 2, colors.parchmentDark);
+    const bob = Math.round(Math.sin(now / 160 + monster.x) * 1);
+    const walking = world.tick - monster.moved < 8;
+    const step = walking ? Math.floor(now / 90) % 2 : 0;
+    const top = y + bob;
+    if (monster.kind === 'boss') {
+      pixel(ctx, x + 3, top - 4, 4, 5, colors.roofDark);
+      pixel(ctx, x + width - 7, top - 4, 4, 5, colors.roofDark);
+      pixel(ctx, x + 4, top - 6, 2, 3, colors.roof);
+      pixel(ctx, x + width - 6, top - 6, 2, 3, colors.roof);
+      pixel(ctx, x, top, width, height - 2, colors.ink);
+      pixel(ctx, x + 1, top + 1, width - 2, height - 4, colors.night);
+      pixel(ctx, x + 3, top + 3, width - 9, height - 8, colors.parchment);
+      for (let line = 0; line < 5; line++) pixel(ctx, x + 5, top + 6 + line * 3.5, width - 13, 0.75, colors.parchmentDark);
+      pixel(ctx, x + width - 5, top + 4, 3, height - 10, colors.gold);
+      pixel(ctx, x + 7, top + 9, 6, 5, colors.flower);
+      pixel(ctx, x + width - 15, top + 9, 6, 5, colors.flower);
+      pixel(ctx, x + 9 + monster.facing, top + 10, 3, 3, colors.hp);
+      pixel(ctx, x + width - 13 + monster.facing, top + 10, 3, 3, colors.hp);
+      pixel(ctx, x + 6, top + 7, 8, 1.5, colors.ink);
+      pixel(ctx, x + width - 16, top + 7, 8, 1.5, colors.ink);
+      pixel(ctx, x + 9, top + 18, width - 20, 4, colors.ink);
+      for (let tooth = 0; tooth < 4; tooth++) pixel(ctx, x + 10 + tooth * 3, top + 18, 1.5, 2, colors.flower);
+      pixel(ctx, x + 4, y + height - 2, 6, 2, colors.ink);
+      pixel(ctx, x + width - 10, y + height - 2, 6, 2, colors.ink);
+      return;
     }
-    drawRing(ctx, x + shaft + 7, y, colors.ink);
-    drawRing(ctx, x + shaft + 7, y, colors.gold, true);
-    pixel(ctx, x + shaft + 4, y - 3.5, 3, 0.5, colors.flower);
+    pixel(ctx, x + 1, top + 2, width - 2, height - 4, colors.ink);
+    pixel(ctx, x + 2, top + 3, width - 4, height - 6, colors.parchment);
+    pixel(ctx, x + 4, top + 1, width - 5, height - 6, colors.ink);
+    pixel(ctx, x + 5, top + 2, width - 7, height - 8, colors.flower);
+    for (let line = 0; line < 4; line++) pixel(ctx, x + 7, top + 5 + line * 3, width - 12, 0.6, colors.parchmentDark);
+    pixel(ctx, x + width - 7, top + 3, 3, 4, colors.hp);
+    pixel(ctx, x + width - 6, top + 4, 1, 2, colors.flower);
+    const eye = monster.facing < 0 ? -1 : 1;
+    pixel(ctx, x + 7, top + 8, 4, 4, colors.ink);
+    pixel(ctx, x + 14, top + 8, 4, 4, colors.ink);
+    pixel(ctx, x + 8 + (eye > 0 ? 1 : 0), top + 9, 2, 2, colors.hp);
+    pixel(ctx, x + 15 + (eye > 0 ? 1 : 0), top + 9, 2, 2, colors.hp);
+    pixel(ctx, x + 6, top + 6.5, 5, 1, colors.ink);
+    pixel(ctx, x + 14, top + 6.5, 5, 1, colors.ink);
+    pixel(ctx, x + 9, top + 15, 7, 2, colors.ink);
+    pixel(ctx, x + 10, top + 15, 1, 1, colors.flower);
+    pixel(ctx, x + 13, top + 15, 1, 1, colors.flower);
+    pixel(ctx, x + 4 + step * 2, y + height - 2, 4, 2, colors.ink);
+    pixel(ctx, x + width - 8 - step * 2, y + height - 2, 4, 2, colors.ink);
   }
 
-  // 用像素方塊組成可辨識的圓形拉環。
-  function drawRing(ctx, centerX, centerY, color, inner) {
-    const radius = inner ? 4.75 : 5.5, hole = inner ? 3.25 : 2.5;
-    for (let y = -5.5; y <= 5.5; y += 0.25) {
-      const outer = Math.floor(Math.sqrt(Math.max(0, radius * radius - y * y)) * 4) / 4;
-      if (!outer) continue;
-      const opening = Math.abs(y) < hole ? Math.ceil(Math.sqrt(hole * hole - y * y) * 4) / 4 : 0;
-      if (opening) {
-        pixel(ctx, centerX - outer, centerY + y, outer - opening, 0.25, color);
-        pixel(ctx, centerX + opening, centerY + y, outer - opening, 0.25, color);
-      } else pixel(ctx, centerX - outer, centerY + y, outer * 2, 0.25, color);
+  // 畫插銷：金色長桿加上帶編號的拉環，滑出時沿拉的方向移動。
+  function paintPin(ctx, pin, highlight) {
+    if (pin.state === 'out') return;
+    const geometry = pinGeometry(pin);
+    const progress = pin.state === 'sliding' ? Math.pow(pin.slide / PIN_SLIDE_TICKS, 1.6) : 0;
+    const distance = progress * (geometry.length + 16);
+    const dx = geometry.dirX * distance;
+    const dy = geometry.dirY * distance;
+    ctx.save();
+    ctx.translate(dx, dy);
+    const shaft = geometry.shaft;
+    pixel(ctx, shaft.x - 0.75, shaft.y - 0.75, shaft.w + 1.5, shaft.h + 1.5, colors.ink);
+    pixel(ctx, shaft.x, shaft.y, shaft.w, shaft.h, colors.gold);
+    if (geometry.horizontal) {
+      pixel(ctx, shaft.x, shaft.y + 0.5, shaft.w, 1, colors.parchment);
+      pixel(ctx, shaft.x, shaft.y + shaft.h - 1, shaft.w, 1, colors.wood);
+    } else {
+      pixel(ctx, shaft.x + 0.5, shaft.y, 1, shaft.h, colors.parchment);
+      pixel(ctx, shaft.x + shaft.w - 1, shaft.y, 1, shaft.h, colors.wood);
     }
-  }
-
-  // 依動畫階段繪製攔咖啡、喝咖啡、結冰或跌入陷阱的怪物。
-  function drawMonster(ctx, x, y, now, mode, freezeAmount) {
-    const gulp = mode === 'drinking' ? Math.floor(now / 150) % 2 : 0;
-    pixel(ctx, x - 4, y + 7, 51, 40, colors.ink);
-    pixel(ctx, x, y + 4, 43, 37, colors.stone);
-    pixel(ctx, x + 4, y + 8, 35, 25, colors.parchment);
-    pixel(ctx, x + 6, y + 16, 7, 8, colors.roof);
-    pixel(ctx, x + 28, y + 16, 7, 8, colors.roof);
-    pixel(ctx, x + 8, y + 18, 2, 3, colors.flower);
-    pixel(ctx, x + 30, y + 18, 2, 3, colors.flower);
-    pixel(ctx, x + 14, y + 29 - gulp, 17, mode === 'drinking' ? 7 : 4, colors.ink);
-    pixel(ctx, x + 5, y + 2, 12, 7, colors.roofDark);
-    pixel(ctx, x + 27, y + 2, 12, 7, colors.roofDark);
-    pixel(ctx, x + 9, y, 8, 5, colors.roof);
-    pixel(ctx, x + 28, y, 8, 5, colors.roof);
-    pixel(ctx, x + 5, y + 39, 12, 6, colors.woodDark);
-    pixel(ctx, x + 29, y + 39, 12, 6, colors.woodDark);
-
-    pixel(ctx, x + 5, y + 9, 32, 0.5, colors.flower);
-    pixel(ctx, x + 5, y + 10, 0.5, 20, colors.parchmentDark);
-    for (let line = 0; line < 3; line++) pixel(ctx, x + 9, y + 11.5 + line * 2, 19 - line * 4, 0.5, colors.parchmentDark);
-    pixel(ctx, x + 7, y + 16, 2, 0.5, colors.flower);
-    pixel(ctx, x + 29, y + 16, 2, 0.5, colors.flower);
-    pixel(ctx, x + 15, y + 30 - gulp, 12, 0.5, colors.roofDark);
-
-    if (mode === 'drinking') {
-      pixel(ctx, x - 12, y + 20 - gulp, 12, 14, colors.ink);
-      pixel(ctx, x - 10, y + 22 - gulp, 8, 8, colors.wood);
-      pixel(ctx, x - 9, y + 21 - gulp, 6, 2, colors.parchmentDark);
-      pixel(ctx, x - 5, y + 20 - gulp, 3, 4, colors.woodDark);
-    } else if (mode === 'belch') {
-      pixel(ctx, x + 44, y - 5, 6, 6, colors.parchment);
-      pixel(ctx, x + 52, y - 12, 5, 5, colors.parchmentDark);
-      pixel(ctx, x + 59, y - 17, 4, 4, colors.flower);
-    }
-
-    if (freezeAmount > 0) {
-      ctx.save();
-      ctx.globalAlpha = 0.72 * freezeAmount;
-      pixel(ctx, x - 5, y + 3, 52, 43, colors.water);
-      ctx.restore();
-      pixel(ctx, x - 6, y + 4, 3, 36, colors.night);
-      pixel(ctx, x + 44, y + 4, 3, 36, colors.night);
-      pixel(ctx, x - 2, y + 1, 44, 3, colors.flower);
-      pixel(ctx, x + 2, y + 7, 10, 3, colors.parchment);
-      pixel(ctx, x + 29, y + 31, 10, 3, colors.flower);
-      const sparkle = Math.floor(now / 140) % 3;
-      pixel(ctx, x - 11, y + 13 + sparkle, 4, 4, colors.flower);
-      pixel(ctx, x + 47, y + 24 - sparkle, 4, 4, colors.parchment);
-      iceFacets(ctx, x - 3, y + 6, 46, 37);
-      if (mode === 'coffee-blocked') {
-        pixel(ctx, x + 18, y + 13, 2, 14, colors.ink);
-        pixel(ctx, x + 12, y + 24, 10, 2, colors.ink);
+    const ring = geometry.ring;
+    const glow = highlight ? colors.flower : colors.gold;
+    pixel(ctx, ring.x - 6, ring.y - 4, 12, 8, colors.ink);
+    pixel(ctx, ring.x - 4, ring.y - 6, 8, 12, colors.ink);
+    pixel(ctx, ring.x - 5, ring.y - 3, 10, 6, glow);
+    pixel(ctx, ring.x - 3, ring.y - 5, 6, 10, glow);
+    pixel(ctx, ring.x - 3, ring.y - 3, 6, 6, colors.parchment);
+    pixel(ctx, ring.x - 4, ring.y - 4, 2, 1, colors.flower);
+    const digit = DIGITS[pin.id];
+    if (digit) {
+      for (let row = 0; row < 5; row++) {
+        for (let col = 0; col < 3; col++) {
+          if (digit[row][col] === '1') pixel(ctx, ring.x - 1.5 + col, ring.y - 2.5 + row, 1, 1, colors.ink);
+        }
       }
     }
-  }
-
-  // 呼叫共用小人繪製函式並呈現三關一致的結凍與解凍效果。
-  function drawMembers(ctx, now, state, iceAmount, shaking, jump, freezeImpact, memberX) {
-    const avatar = window.Game.get().avatar || window.DEFAULT_AVATAR;
-    const wobble = shaking ? Math.round(Math.sin(now / 28) * shaking) : 0;
-    const centerX = memberX + wobble;
-    const hop = jump ? Math.round(Math.abs(Math.sin(now / 105)) * jump) : 0;
-    const feetY = PLAYER_FEET_Y - hop;
-    window.drawAvatar(ctx, avatar, centerX, feetY, PLAYER_SCALE, 0, 'down');
-    if (iceAmount > 0) drawAvatarIce(ctx, centerX, feetY, iceAmount, now, 0, state, freezeImpact);
-    if (state === 'thaw') drawAvatarThaw(ctx, centerX, feetY, 1 - iceAmount, now, 0);
-    if (state === 'thaw' || state === 'won') drawWarmth(ctx, centerX, feetY, now, 0);
-  }
-
-  // 依共用角色縮放繪製包覆全身的半透明冰殼。
-  function drawAvatarIce(ctx, centerX, feetY, amount, now, index, state, impact) {
-    const failing = state === 'failure' || state === 'failed';
-    const expansion = failing ? Math.round(impact * 2) : 0;
-    const width = PLAYER_SCALE * 16 + 4 + expansion * 2;
-    const height = PLAYER_SCALE * 16 + 6 + expansion * 2;
-    const left = centerX - width / 2;
-    const top = feetY - PLAYER_SCALE * 16 - 4 - expansion;
-    const opacity = failing ? 0.28 + impact * 0.08 : 0.28;
-
-    ctx.save();
-    ctx.globalAlpha = opacity * amount;
-    pixel(ctx, left + 2, top + 2, width - 4, height - 4, colors.water);
-    ctx.restore();
-    ctx.save();
-    ctx.globalAlpha = 0.78 * amount;
-    pixel(ctx, left + 4, top, width - 8, 2, colors.water);
-    pixel(ctx, left + 1, top + 4, 2, height - 8, colors.water);
-    pixel(ctx, left + width - 3, top + 4, 2, height - 8, colors.water);
-    pixel(ctx, left + 4, top + height - 2, width - 8, 2, colors.parchment);
-    iceFacets(ctx, left + 2, top + 2, width - 4, height - 4);
-    ctx.globalAlpha = 0.92 * amount;
-    pixel(ctx, left + 6, top + 2, 13, 2, colors.flower);
-    pixel(ctx, left + 4, top + 5, 2, 10, colors.flower);
-    pixel(ctx, left + width - 14, top + height - 9, 8, 2, colors.flower);
-    ctx.restore();
-
-    ctx.save();
-    ctx.globalAlpha = amount;
-    pixel(ctx, left - 5, top + 15, 3, 5, colors.water);
-    pixel(ctx, left + width + 2, top + 29, 3, 5, colors.parchment);
-    pixel(ctx, left + 8, top - 4, 5, 3, colors.flower);
-    ctx.restore();
-    drawIceCrystal(ctx, left + 2, top + 12, colors.flower, amount);
-    drawIceCrystal(ctx, left + width - 2, top + height - 14, colors.parchment, amount);
-
-    if (failing) {
-      const chill = Math.floor(now / 75) % 3;
-      pixel(ctx, left - 4, top + 21 - chill, 4, 6, colors.parchment);
-      pixel(ctx, left + width, top + 31 + chill, 4, 6, colors.water);
-      pixel(ctx, centerX - 6, feetY - 2, 12, 2, colors.flower);
-    }
-  }
-
-  // 在冰殼上繪製像素冰晶，透明度隨冰殼淡出。
-  function drawIceCrystal(ctx, centerX, centerY, color, amount) {
-    ctx.save();
-    ctx.globalAlpha = amount;
-    pixel(ctx, centerX - 1, centerY - 4, 2, 9, color);
-    pixel(ctx, centerX - 4, centerY - 1, 9, 2, color);
     ctx.restore();
   }
 
-  // 隨解凍進度裂開冰殼、飛出碎冰並升起蒸氣。
-  function drawAvatarThaw(ctx, centerX, feetY, progress, now, index) {
-    if (progress <= 0.08) return;
-    const alpha = Math.sin(Math.PI * progress);
-    ctx.save();
-    ctx.translate(centerX, feetY);
-    ctx.scale(PLAYER_SCALE, PLAYER_SCALE);
-    ctx.globalAlpha = alpha;
-    pixel(ctx, -7, -15, 2, 12, colors.night);
-    pixel(ctx, -5, -9, 10, 2, colors.night);
-    pixel(ctx, 4, -14, 2, 12, colors.night);
-    pixel(ctx, -1, -6, 2, 5, colors.night);
-    pixel(ctx, 5, -15, 2, 7, colors.flower);
-    pixel(ctx, 7, -10, 6, 2, colors.flower);
-    pixel(ctx, -15, -12, 3, 5, colors.water);
-    pixel(ctx, 13, -7, 3, 5, colors.parchment);
-    if (progress > 0.25) {
-      const drift = Math.floor((now / 42 + index * 5) % 12);
-      pixel(ctx, -23 - drift, -20 - drift, 4, 4, colors.water);
-      pixel(ctx, 19 + drift, -10 - drift, 4, 4, colors.flower);
-      pixel(ctx, -11 + drift, -36 - drift, 3, 3, colors.parchment);
-    }
-    const puff = Math.floor((now / 95 + index * 3) % 4);
-    pixel(ctx, -10, -42 - puff, 4, 4, colors.parchment);
-    pixel(ctx, 8, -39 + puff, 4, 4, colors.flower);
-    ctx.restore();
+  // 算出插銷桿與拉環在畫面上的位置（邏輯像素）。
+  function pinGeometry(pin) {
+    const horizontal = pin.axis === 'h';
+    const start = pin.from * 8;
+    const end = (pin.to + 1) * 8;
+    const middle = pin.at * 8 + 4;
+    let ringPos;
+    if (pin.pull === 'left') ringPos = (pin.ring !== undefined ? pin.ring * 8 + 4 : start - 12);
+    else if (pin.pull === 'right') ringPos = (pin.ring !== undefined ? pin.ring * 8 + 4 : end + 12);
+    else if (pin.pull === 'up') ringPos = start - 6;
+    else ringPos = end + 6;
+    const shaft = horizontal
+      ? { x: Math.min(start, ringPos), y: middle - 2.5, w: Math.max(end, ringPos) - Math.min(start, ringPos), h: 5 }
+      : { x: middle - 2.5, y: Math.min(start, ringPos), w: 5, h: Math.max(end, ringPos) - Math.min(start, ringPos) };
+    return {
+      horizontal,
+      shaft,
+      ring: horizontal ? { x: ringPos, y: middle } : { x: middle, y: ringPos },
+      length: end - start,
+      dirX: pin.pull === 'left' ? -1 : pin.pull === 'right' ? 1 : 0,
+      dirY: pin.pull === 'up' ? -1 : pin.pull === 'down' ? 1 : 0
+    };
   }
 
-  // 加上融冰蒸氣與獲救後的像素星光。
-  function drawWarmth(ctx, centerX, feetY, now, index) {
-    const puff = Math.floor((now / 95 + index * 3) % 4);
-    const headY = feetY - PLAYER_SCALE * 16;
-    pixel(ctx, centerX - 10, headY - 8 - puff, 4, 4, colors.parchment);
-    pixel(ctx, centerX + 7, headY - 10 + puff, 4, 4, colors.flower);
-    pixel(ctx, centerX - 17, headY - 5 + puff, 3, 3, colors.gold);
-    pixel(ctx, centerX + 14, headY - 4 - puff, 3, 3, colors.gold);
+  // 組員用固定的另一套造型，跟玩家自己的小人區分開來。
+  const MATE_AVATAR = {
+    skin: 'skin-2', hair: 'hair-long', hairColor: 'black', outfit: 'outfit-hoodie',
+    outfitColor: 'peach', hat: 'hat-none', acc: 'acc-book', shoes: 'shoes-default'
+  };
+
+  // 失敗原因對應的好笑說明。
+  function loseText(reason) {
+    const parts = reason.split(':');
+    const who = parts[1] === 'mate' ? '組員' : '你';
+    if (parts[0] === 'caught') return '作業怪物把' + who + '抓去趕報告了！怪物還在的時候別打開閘門。';
+    if (parts[0] === 'burned') return who + '被 Deadline 熔漿燙到冒煙！先讓冰水把熔漿冷卻成石頭。';
+    if (parts[0] === 'crushed') return '課本砸到' + who + '的頭，眼冒金星……';
+    if (parts[0] === 'no-coffee') return '咖啡全被熔漿蒸發了，小人冷到變成冰塊。熔漿要先處理掉。';
+    if (parts[0] === 'stuck-monster') return '插銷拔完了，作業怪物還在，大家只好通宵趕工。';
+    return '咖啡沒流到身邊，小人冷到變成冰塊了。';
   }
 
   // 建立 Deadline 大逃亡並回傳清理函式。
@@ -834,29 +925,22 @@
     const complete = typeof onWin === 'function' ? onWin : function () {};
     el.innerHTML =
       '<section class="deadline-game" aria-label="Deadline 大逃亡">' +
-        '<header class="deadline-heading"><h2>Deadline 大逃亡</h2><p>觀察上下隔間，拉動金色插銷看看會發生什麼事。</p></header>' +
+        '<header class="deadline-heading"><h2>Deadline 大逃亡</h2><p>拔金色插銷，讓熱咖啡流到小人身邊，別讓作業怪物和熔漿碰到人。</p></header>' +
         '<section class="deadline-level-select" aria-label="關卡選擇">' +
           '<h3>選擇關卡</h3>' +
           '<div class="deadline-level-options">' +
-            '<button type="button" data-select-level="1">第一關：Deadline 大逃亡</button>' +
-            '<button type="button" data-select-level="2">第二關：咖啡救援危機</button>' +
-            '<button type="button" data-select-level="3">第三關：期末作業大魔王</button>' +
+            LEVELS.map(level => '<button type="button" data-select-level="' + level.id + '">' + level.title + '</button>').join('') +
           '</div>' +
         '</section>' +
         '<section class="deadline-play-area" hidden>' +
-          '<div class="deadline-label-rail" data-scene-labels aria-label="上層場景標籤"></div>' +
-          '<canvas class="deadline-board" width="1280" height="960" tabindex="0" aria-label="像素拔插銷解謎場景，點擊金色圓環插銷操作"></canvas>' +
-          '<div class="deadline-label-rail" data-lower-labels aria-label="下層場景標籤"></div>' +
+          '<div class="deadline-hud" data-hud></div>' +
+          '<canvas class="deadline-board" width="' + BOARD_WIDTH * ART_SCALE + '" height="' + BOARD_HEIGHT * ART_SCALE + '" tabindex="0" aria-label="教室剖面圖，點金色拉環拔插銷"></canvas>' +
           '<p class="deadline-status" role="status" aria-live="polite"></p>' +
-          '<div class="deadline-controls" aria-label="插銷操作">' +
-            '<button type="button" data-pin="coffee">左側插銷</button>' +
-            '<button type="button" data-pin="trap">右側插銷</button>' +
-            '<button type="button" data-pin="ice" hidden>釋放冰水</button>' +
-            '<button type="button" data-pin="outlet" hidden>打開暫存槽出口</button>' +
-          '</div>' +
+          '<div class="deadline-controls" aria-label="插銷操作"></div>' +
           '<div class="deadline-end-controls">' +
-            '<button type="button" data-retry hidden>重新挑戰</button>' +
+            '<button type="button" data-retry>重新挑戰</button>' +
             '<button type="button" data-next-level hidden>下一關</button>' +
+            '<button type="button" data-hint>給我提示</button>' +
             '<button type="button" data-menu>返回關卡選單</button>' +
           '</div>' +
         '</section>' +
@@ -867,187 +951,130 @@
     const levelOptions = levelSelect.querySelector('.deadline-level-options');
     const playArea = el.querySelector('.deadline-play-area');
     const canvas = el.querySelector('.deadline-board');
-    const displayCtx = canvas.getContext('2d');
-    const renderCanvas = document.createElement('canvas');
-    renderCanvas.width = BOARD_WIDTH * ART_SCALE;
-    renderCanvas.height = BOARD_HEIGHT * ART_SCALE;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('瀏覽器無法建立 2D 畫布。');
     canvas.style.width = '100%';
     canvas.style.height = 'auto';
     canvas.style.maxWidth = '100%';
     canvas.style.imageRendering = 'pixelated';
-    const ctx = renderCanvas.getContext('2d');
-    if (!ctx || !displayCtx) throw new Error('瀏覽器無法建立 2D 畫布。');
-    ctx.imageSmoothingEnabled = false;
-    displayCtx.imageSmoothingEnabled = false;
+    canvas.style.touchAction = 'manipulation';
+    canvas.style.cursor = 'pointer';
+    const hud = el.querySelector('[data-hud]');
+    hud.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:14px;font-weight:700;color:#3B2615';
     const status = el.querySelector('.deadline-status');
     const controls = el.querySelector('.deadline-controls');
+    const endControls = el.querySelector('.deadline-end-controls');
     const retry = el.querySelector('[data-retry]');
     const nextLevel = el.querySelector('[data-next-level]');
-    const coffeeButton = el.querySelector('[data-pin="coffee"]');
-    const trapButton = el.querySelector('[data-pin="trap"]');
-    const iceButton = el.querySelector('[data-pin="ice"]');
-    const outletButton = el.querySelector('[data-pin="outlet"]');
+    const hintButton = el.querySelector('[data-hint]');
     const menuButton = el.querySelector('[data-menu]');
-    let selectedLevel = 0;
-    let state = 'ready';
-    let stateStarted = 0;
+    const backdrop = document.createElement('canvas');
+    backdrop.width = canvas.width;
+    backdrop.height = canvas.height;
+    const backdropCtx = backdrop.getContext('2d');
+    let world = null;
+    let level = null;
     let animation = 0;
+    let lastTime = 0;
+    let carry = 0;
     let destroyed = false;
     let rewarded = false;
     let rewardPending = false;
     let toastTimer = 0;
-    let activePin = '';
-    let nextState = '';
-    let coffeeProgress = 0;
-    let failureStarted = 0;
-    let iceProgress = 0;
-    let iceReleased = false;
-    let monsterFrozen = false;
-    let monsterCleared = false;
-    let monsterEscaped = false;
-    let coffeeStored = false;
-    let thirdFailure = '';
-    let celebrationStarted = 0;
-    const pulled = { coffee: false, trap: false, ice: false, outlet: false };
-
-    // 場景名稱移到畫布外，手機仍保持可讀字級與自動換行。
-    function labelRail(selector, labels) {
-      const rail = el.querySelector(selector);
-      rail.style.cssText = 'display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:4px 0;font-size:12px;line-height:1.5;font-weight:700;text-align:center;color:#3B2615';
-      rail.replaceChildren(...labels.map(text => {
-        const label = document.createElement('span');
-        label.textContent = text;
-        label.style.cssText = 'padding:4px 2px;background:#F6E7C1;border:1px solid #6B3F24;overflow-wrap:anywhere';
-        return label;
-      }));
-    }
+    let particles = [];
+    let shake = 0;
+    let hoverPin = 0;
+    let endShown = '';
+    let hudKey = '';
 
     // 更新遊戲提示文字。
     function showStatus(text) {
       status.textContent = text;
     }
 
-    // 設定目前可操作的插銷與重試按鈕。
-    function updateControls() {
-      const active = selectedLevel !== 0;
-      const ready = state === 'ready';
-      coffeeButton.disabled = !active || (selectedLevel === 1
-        ? state !== 'ready' && state !== 'coffee-ready'
-        : !ready || pulled.coffee);
-      trapButton.disabled = !active || !ready || pulled.trap;
-      iceButton.hidden = selectedLevel !== 2 && selectedLevel !== 3;
-      iceButton.disabled = (selectedLevel !== 2 && selectedLevel !== 3) || !ready || pulled.ice;
-      outletButton.hidden = selectedLevel !== 3;
-      outletButton.disabled = selectedLevel !== 3 || !ready || pulled.outlet;
-      retry.hidden = rewardPending || state !== 'failed' && state !== 'won';
-      nextLevel.hidden = rewardPending || state !== 'won' || selectedLevel >= 3;
-      menuButton.disabled = rewardPending;
+    // 依關卡建立插銷按鈕，手機上不用精準點拉環也能玩。
+    function buildPinButtons() {
+      controls.replaceChildren(...world.pins.map(pin => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.pin = String(pin.id);
+        button.textContent = '拔 ' + pin.id + ' 號插銷';
+        return button;
+      }));
     }
 
-    // 初始化所選關卡的機關、畫面和通關旗標。
-    function selectLevel(level) {
-      if (level !== 1 && level !== 2 && level !== 3) return;
-      selectedLevel = level;
-      labelRail('[data-scene-labels]', ['咖啡槽', level === 3 ? '期末大魔王' : '作業怪物', level === 1 ? '拉環插銷' : '冰水槽']);
-      labelRail('[data-lower-labels]', [level === 3 ? '咖啡暫存槽' : '咖啡導流槽', '組員・冰牆／安全槽', '陷阱']);
-      levelSelect.hidden = true;
-      playArea.hidden = false;
-      heading.textContent = level === 1
-        ? 'Deadline 大逃亡'
-        : (level === 2 ? '第二關：咖啡救援危機' : '第三關：期末作業大魔王');
-      coffeeButton.textContent = level === 1 ? '左側插銷' : (level === 2 ? '釋放咖啡' : '熱咖啡');
-      trapButton.textContent = level === 1 ? '右側插銷' : (level === 2 ? '放下怪物平台' : '大魔王平台');
-      iceButton.textContent = '釋放冰水';
-      outletButton.textContent = '打開暫存槽出口';
-      retry.textContent = level === 1 ? '再來一次' : '重新挑戰';
-      state = 'ready';
-      stateStarted = performance.now();
-      coffeeProgress = 0;
-      iceProgress = 0;
-      failureStarted = 0;
-      activePin = '';
-      nextState = '';
+    // 設定按鈕可否操作。
+    function updateControls() {
+      const playing = world && !world.result;
+      for (const button of controls.querySelectorAll('[data-pin]')) {
+        const pin = world.pins.find(item => item.id === Number(button.dataset.pin));
+        button.disabled = !playing || !pin || pin.state !== 'in';
+      }
+      nextLevel.hidden = rewardPending || !world || world.result !== 'won' || level.id >= LEVELS.length;
+      retry.textContent = world && world.result ? '再來一次' : '重新開始';
+      retry.disabled = rewardPending;
+      menuButton.disabled = rewardPending;
+      hintButton.hidden = !world || world.result === 'won';
+    }
+
+    // 更新咖啡量與怪物數量的小面板。
+    function updateHud() {
+      if (!world) return;
+      const drank = Math.min(world.drank, world.coffeeGoal);
+      const monsters = world.creatures.filter(item => item.alive).length;
+      const key = drank + '|' + monsters;
+      if (key === hudKey) return;
+      hudKey = key;
+      const percent = Math.round(drank / world.coffeeGoal * 100);
+      hud.innerHTML =
+        '<span>熱咖啡</span>' +
+        '<span style="flex:1 1 120px;min-width:120px;height:14px;border:2px solid #3B2615;background:#E3CC97;box-shadow:inset 0 0 0 1px #F6E7C1;position:relative">' +
+          '<span style="position:absolute;left:0;top:0;bottom:0;width:' + percent + '%;background:#6B3F24"></span>' +
+        '</span>' +
+        '<span>' + percent + '%</span>' +
+        '<span>作業怪物剩 ' + monsters + ' 隻</span>';
+    }
+
+    // 開始指定關卡。
+    function selectLevel(id) {
+      level = LEVELS.find(item => item.id === id);
+      if (!level) return;
+      world = createWorld(level);
       rewarded = false;
       rewardPending = false;
-      iceReleased = false;
-      monsterFrozen = false;
-      monsterCleared = false;
-      monsterEscaped = false;
-      coffeeStored = false;
-      thirdFailure = '';
-      celebrationStarted = 0;
-      pulled.coffee = false;
-      pulled.trap = false;
-      pulled.ice = false;
-      pulled.outlet = false;
-      showStatus(level === 1
-        ? '教室裡的東西似乎都卡在奇怪的位置。'
-        : (level === 2
-          ? '冰水槽的導流管正對怪物，咖啡槽道也會經過牠的平台。'
-          : '冰水槽正對大魔王，咖啡會流進玩家上方的暫存槽。觀察陷阱與底部出口。'));
+      particles = [];
+      shake = 0;
+      endShown = '';
+      hudKey = '';
+      carry = 0;
+      levelSelect.hidden = true;
+      playArea.hidden = false;
+      heading.textContent = level.title;
+      backdropCtx.setTransform(ART_SCALE, 0, 0, ART_SCALE, 0, 0);
+      backdropCtx.imageSmoothingEnabled = false;
+      paintBackdrop(backdropCtx, world);
+      paintWalls(backdropCtx, world);
+      buildPinButtons();
+      showStatus(level.intro);
       updateControls();
-      canvas.focus();
+      updateHud();
+      canvas.focus({ preventScroll: true });
     }
 
-    // 返回關卡選單，不改動第一關或第二關的場景定義。
+    // 返回關卡選單。
     function showLevelMenu() {
-      selectedLevel = 0;
+      world = null;
+      level = null;
       levelSelect.hidden = false;
       playArea.hidden = true;
       heading.textContent = 'Deadline 大逃亡';
-      updateControls();
     }
 
-    // 開始水平抽出被點擊的插銷。
-    function pullPin(kind) {
-      if (selectedLevel === 3) {
-        if (state !== 'ready' || pulled[kind]) return;
-        if (kind === 'coffee') {
-          if (!monsterFrozen || monsterEscaped) {
-            nextState = 'coffee-intercept';
-            thirdFailure = 'intercept';
-          } else if (!monsterCleared) {
-            nextState = 'coffee-blocked-boss';
-            thirdFailure = 'boss';
-          } else if (pulled.outlet) {
-            nextState = 'coffee-fall';
-          } else {
-            nextState = 'coffee-store';
-          }
-        } else if (kind === 'trap') {
-          nextState = 'monster-fall';
-        } else if (kind === 'ice') {
-          nextState = 'ice-water';
-        } else if (kind === 'outlet') {
-          nextState = coffeeStored ? 'coffee-fall' : 'ready';
-        } else {
-          return;
-        }
-      } else if (selectedLevel === 2) {
-        if (state !== 'ready' || pulled[kind]) return;
-        if (kind === 'coffee') {
-          nextState = monsterCleared && monsterFrozen
-            ? 'coffee-fall'
-            : (monsterFrozen ? 'coffee-blocked' : 'coffee-intercept');
-        } else if (kind === 'trap') {
-          nextState = 'monster-fall';
-        } else if (kind === 'ice') {
-          nextState = 'ice-water';
-        } else {
-          return;
-        }
-      } else {
-        if (state !== 'ready' && state !== 'coffee-ready') return;
-        if (kind === 'trap' && state !== 'ready') return;
-        if (kind !== 'coffee' && kind !== 'trap') return;
-        nextState = kind === 'trap' ? 'monster-fall' : (state === 'ready' ? 'coffee-intercept' : 'coffee-fall');
-      }
-      activePin = kind;
-      state = 'pulling';
-      stateStarted = performance.now();
-      showStatus('插銷正在滑動……');
+    // 拔掉一根插銷。
+    function pull(id) {
+      if (!world || !pullPin(world, id)) return;
+      showStatus('拔出 ' + id + ' 號插銷……');
       updateControls();
-      canvas.focus();
     }
 
     // 顯示獎勵提示，並讓整合頁面的金幣數字跳動。
@@ -1060,7 +1087,6 @@
         window.clearTimeout(toastTimer);
         toastTimer = window.setTimeout(function () { toast.hidden = true; }, 2000);
       }
-
       const coins = document.querySelector('[data-coins]');
       if (coins) {
         let started;
@@ -1077,10 +1103,8 @@
     async function win() {
       if (rewarded) return;
       rewarded = true;
-      const completedLevel = selectedLevel;
       rewardPending = true;
-      state = 'won';
-      if (completedLevel === 3) celebrationStarted = performance.now();
+      const completed = level.id;
       updateControls();
       let amount;
       try { amount = await window.Game.reward('minigameWin'); }
@@ -1088,498 +1112,255 @@
         rewardPending = false;
         if (destroyed) return;
         updateControls();
-        showStatus('過關！獎勵尚未領取：'+error.message);
+        showStatus('過關！獎勵尚未領取：' + error.message);
         complete();
         return;
       }
       if (destroyed) return;
       rewardPending = false;
       updateControls();
-      if (completedLevel === 1) {
-        showStatus(amount > 0
-          ? '+' + amount + ' 金幣：小遊戲過關！作業怪物已入坑，咖啡也成功送達。'
-          : '過關！作業怪物已入坑，今天的小遊戲金幣已領完。');
-      } else if (completedLevel === 2) {
-        showStatus(amount > 0
-          ? '+' + amount + ' 金幣：咖啡救援成功！作業怪物冰封入坑，組員獲救。'
-          : '過關！作業怪物冰封入坑，組員獲救，今天的小遊戲金幣已領完。');
-      } else {
-        showStatus(amount > 0
-          ? '+' + amount + ' 金幣：全部關卡完成！期末作業大魔王封印成功，全組獲救！'
-          : '全部關卡完成！大魔王已封印、全組獲救，今天的小遊戲金幣已領完。');
-      }
+      const done = completed === 1
+        ? '課本壓扁作業怪物，熱咖啡送到了！'
+        : (completed === 2 ? '熔漿冷卻成石頭，咖啡平安送達！' : '大魔王被封印，全組喝到熱咖啡！');
+      showStatus(amount > 0
+        ? '+' + amount + ' 金幣：' + done
+        : '過關！' + done + '今天的小遊戲金幣已領完。');
       announceReward(amount);
       complete();
     }
 
-    // 重置目前關卡的機關與動畫。
-    function restart() {
-      if (state !== 'failed' && state !== 'won') return;
-      selectLevel(selectedLevel);
+    // 把模擬事件轉成蒸氣、灰塵和碎紙等粒子。
+    function spawnParticles() {
+      for (const event of world.events) {
+        if (event.type === 'steam') {
+          particles.push({ x: event.x * CELL + 2, y: event.y * CELL, vx: (hash(event.x, world.tick) % 7 - 3) * 0.05, vy: -0.35, life: 40, size: 2, color: event.color === 'coffee' ? colors.parchmentDark : colors.flower });
+        } else if (event.type === 'thud') {
+          shake = Math.max(shake, 4);
+          for (let i = 0; i < 8; i++) particles.push({ x: event.x * CELL, y: event.y * CELL, vx: (i - 3.5) * 0.35, vy: -0.4 - (i % 3) * 0.2, life: 26, size: 1.5, color: colors.pathDark, gravity: 0.04 });
+        } else if (event.type === 'death') {
+          shake = Math.max(shake, event.who === 'me' || event.who === 'mate' ? 8 : 5);
+          const color = event.death === 'burned' ? colors.ink : colors.parchment;
+          for (let i = 0; i < 14; i++) particles.push({ x: event.x * CELL, y: event.y * CELL, vx: Math.cos(i) * (0.6 + i % 3 * 0.3), vy: Math.sin(i) * 0.8 - 0.6, life: 50, size: 2, color: i % 3 ? color : colors.gold, gravity: 0.03 });
+        } else if (event.type === 'pull') {
+          const pin = world.pins.find(item => item.id === event.id);
+          const ring = pinGeometry(pin).ring;
+          for (let i = 0; i < 8; i++) particles.push({ x: ring.x, y: ring.y, vx: Math.cos(i * 0.8) * 0.8, vy: Math.sin(i * 0.8) * 0.8, life: 18, size: 1.5, color: colors.gold });
+        } else if (event.type === 'won') {
+          for (let i = 0; i < 70; i++) particles.push({ x: 40 + hash(i, 1) % 240, y: -4 - hash(i, 2) % 60, vx: (hash(i, 3) % 9 - 4) * 0.08, vy: 0.6 + hash(i, 4) % 5 * 0.15, life: 240, size: 2, color: [colors.gold, colors.hp, colors.water, colors.sp, colors.flower][i % 5], spin: true });
+        }
+      }
+      world.events.length = 0;
     }
 
-    // 將畫布點擊座標對應到所選關卡的金色拉環。
-    function clickBoard(event) {
-      const bounds = canvas.getBoundingClientRect();
-      const x = (event.clientX - bounds.left) * BOARD_WIDTH / bounds.width;
-      const y = (event.clientY - bounds.top) * 180 / bounds.height;
-      const trapPin = selectedLevel === 2
-        ? pins.levelTwoTrap
-        : (selectedLevel === 3 ? pins.levelThreeTrap : pins.trap);
-      if (isPinHit(pins.coffee, x, y)) pullPin('coffee');
-      else if (isPinHit(trapPin, x, y)) pullPin('trap');
-      else if ((selectedLevel === 2 || selectedLevel === 3) && isPinHit(pins.ice, x, y)) pullPin('ice');
-      else if (selectedLevel === 3 && isPinHit(pins.outlet, x, y)) pullPin('outlet');
+    // 畫玩家與組員：沒喝到咖啡會發抖結霜，喝到後冒熱氣。
+    function paintHumans(now) {
+      for (const human of world.humans) {
+        const centerX = (human.x + human.w / 2) * CELL;
+        const feetY = (human.y + human.h) * CELL;
+        const avatar = human.who === 'me'
+          ? (window.Game.get().avatar || window.DEFAULT_AVATAR)
+          : MATE_AVATAR;
+        const warm = human.drank > 0;
+        const won = world.result === 'won';
+        const since = world.tick - human.deathTick;
+        let offsetX = 0;
+        let offsetY = 0;
+        if (!human.alive) offsetX = since < 30 ? Math.round(Math.sin(now / 25) * 2) : 0;
+        else if (won) offsetY = -Math.round(Math.abs(Math.sin(now / 120 + human.x)) * 6);
+        else if (!warm) offsetX = Math.floor(now / 70) % 2 ? 0.5 : -0.5;
+        if (!(human.alive === false && human.death === 'caught' && since > 20)) {
+          window.drawAvatar(ctx, avatar, centerX + offsetX, feetY + offsetY, AVATAR_SCALE, 0, 'down');
+        }
+        const headY = feetY + offsetY - 22;
+        if (!human.alive) {
+          paintHumanDeath(human, centerX, feetY, headY, since, now);
+          continue;
+        }
+        if (!warm) {
+          const frost = Math.floor(now / 200) % 3;
+          pixel(ctx, centerX - 10, headY + 4 + frost, 1.5, 1.5, colors.water);
+          pixel(ctx, centerX + 9, headY + 8 - frost, 1.5, 1.5, colors.flower);
+          pixel(ctx, centerX - 8, headY - 2, 1, 1, colors.flower);
+        } else {
+          const puff = Math.floor(now / 110 + human.x) % 6;
+          pixel(ctx, centerX - 3, headY - 3 - puff, 2, 2, colors.flower);
+          pixel(ctx, centerX + 3, headY - 1 - (puff + 3) % 6, 1.5, 1.5, colors.parchment);
+          if (world.tick - human.sip < 10) {
+            pixel(ctx, centerX + 7, headY + 2, 4, 3, colors.hp);
+            pixel(ctx, centerX + 6, headY + 1, 2, 2, colors.hp);
+            pixel(ctx, centerX + 9, headY + 1, 2, 2, colors.hp);
+          }
+        }
+      }
     }
 
-    // 依插銷實際繪製範圍判斷點擊，包含拉環與軸身。
-    function isPinHit(pin, x, y) {
-      return x >= pin.x - 5 && x <= pin.x + pin.length + 18 &&
-        y >= pin.y - 9 && y <= pin.y + 9;
+    // 人物失敗時：燒焦冒煙、被抓走、被砸暈或結成冰塊。
+    function paintHumanDeath(human, centerX, feetY, headY, since, now) {
+      if (human.death === 'burned') {
+        for (let i = 0; i < 18; i++) pixel(ctx, centerX - 7 + hash(i, 1) % 14, feetY - 22 + hash(i, 2) % 20, 2, 2, colors.ink);
+        const smoke = (since * 0.4) % 12;
+        pixel(ctx, centerX - 2, headY - smoke, 3, 3, colors.stone);
+        pixel(ctx, centerX + 3, headY - (smoke + 6) % 12, 2, 2, colors.stone);
+      } else if (human.death === 'crushed') {
+        for (let i = 0; i < 3; i++) {
+          const angle = now / 200 + i * 2.1;
+          pixel(ctx, centerX + Math.cos(angle) * 9, headY - 4 + Math.sin(angle) * 3, 2, 2, colors.yellow);
+        }
+      } else if (human.death === 'caught') {
+        if (since < 20) pixel(ctx, centerX - 2, headY - 8, 4, 6, colors.hp);
+      }
     }
 
-    // 以數字鍵操作插銷，按鈕也保留標準鍵盤支援。
-    function handleKey(event) {
-      if (event.key === '1') pullPin('coffee');
-      else if (event.key === '2') pullPin('trap');
-      else if (event.key === '3') pullPin('ice');
-      else if (event.key === '4') pullPin('outlet');
+    // 失敗時若是沒喝到咖啡，就把小人包進一大塊冰裡。
+    function paintFrozen(now) {
+      for (const human of world.humans) {
+        if (!human.alive) continue;
+        const x = human.x * CELL - 4;
+        const y = human.y * CELL - 3;
+        const width = human.w * CELL + 8;
+        const height = human.h * CELL + 3;
+        const grow = Math.min(1, (world.tick - world.resultTick) / 30);
+        ctx.globalAlpha = 0.55;
+        pixel(ctx, x, y + height * (1 - grow), width, height * grow, colors.water);
+        ctx.globalAlpha = 1;
+        pixel(ctx, x, y + height * (1 - grow), width, 1, colors.flower);
+        pixel(ctx, x + 2, y + height * (1 - grow) + 2, 1, height * grow - 4, colors.flower);
+        if (grow === 1) pixel(ctx, x + width - 5, y + 4 + Math.floor(now / 300) % 2, 2, 2, colors.flower);
+      }
     }
 
-    // 繪製插銷水平抽出、怪物墜落、咖啡流動與組員解凍動畫。
+    // 繪製並推進粒子。
+    function paintParticles() {
+      particles = particles.filter(item => item.life > 0);
+      for (const item of particles) {
+        item.x += item.vx;
+        item.y += item.vy;
+        item.vy += item.gravity || 0;
+        item.life--;
+        const size = item.spin && item.life % 20 < 10 ? item.size / 2 : item.size;
+        pixel(ctx, item.x, item.y, size, item.size, item.color);
+      }
+    }
+
+    // 主繪圖迴圈：固定每秒 60 步模擬，再畫出整個場景。
     function draw(now) {
       if (destroyed) return;
-      if (selectedLevel === 0) {
-        animation = requestAnimationFrame(draw);
-        return;
-      }
-      let monsterX = selectedLevel === 2
-        ? (monsterCleared ? 165 : (monsterEscaped ? 88 : 150))
-        : (state === 'coffee-ready' || state === 'won' ? 214 : 184);
-      let monsterY = selectedLevel === 2 && monsterCleared || state === 'coffee-ready' || state === 'won' ? 108 : 54;
-      let monsterMode = selectedLevel === 2
-        ? (monsterFrozen ? 'frozen' : (monsterCleared ? 'trapped' : 'idle'))
-        : (state === 'coffee-ready' || state === 'won' ? 'trapped' : 'idle');
-      let monsterFreeze = selectedLevel === 2 && monsterFrozen ? 1 : 0;
-      let iceAmount = 1;
-      let memberShake = 1.5;
-      let memberJump = 0;
-      let freezeImpact = 0;
-      let coffeeFlow = 0;
-      let pinShiftCoffee = 0;
-      let pinShiftTrap = 0;
-      let pinShiftIce = 0;
-      let pinShiftOutlet = 0;
-      let iceFlow = 0;
-      let bossX = monsterEscaped ? 108 : 184;
-      let bossY = monsterCleared ? 125 : 67;
-      let bossMode = monsterCleared ? 'trapped' : 'idle';
-      let bossFreeze = monsterFrozen ? 1 : 0;
-
-      if (state === 'pulling') {
-        const progress = Math.min(1, (now - stateStarted) / 320);
-        const eased = 1 - Math.pow(1 - progress, 3);
-        if (activePin === 'coffee') pinShiftCoffee = eased * 54;
-        else if (activePin === 'trap') pinShiftTrap = eased * 54;
-        else if (activePin === 'ice') pinShiftIce = eased * 54;
-        else if (activePin === 'outlet') pinShiftOutlet = eased * 54;
-        if (progress >= 1) {
-          pulled[activePin] = true;
-          state = nextState;
-          stateStarted = now;
-          if (state === 'monster-fall') showStatus(selectedLevel === 3
-            ? '平台抽開了，大魔王正垂直墜落！'
-            : '地板打開了，怪物失去支撐！');
-          else if (state === 'coffee-intercept') showStatus('咖啡流出來了！');
-          else if (state === 'coffee-blocked') showStatus('咖啡撞上冰封怪物，暖流被擋住了！');
-          else if (state === 'coffee-fall') showStatus('咖啡正往下流！');
-          else if (state === 'ice-water') showStatus(selectedLevel === 3
-            ? '冰水正沿斜槽淋向大魔王！'
-            : '冰水沿著導流槽淋向作業怪物！');
-          else if (state === 'coffee-blocked-boss') showStatus('咖啡撞上大魔王，暖流被擋住了！');
-          else if (state === 'coffee-store') showStatus('咖啡流進玩家上方的暫存槽，拔除底部擋板就能讓它落下！');
-          else if (activePin === 'outlet' && state === 'ready') showStatus('暫存槽底部已打開，咖啡流入後會直接落向玩家。');
-          updateControls();
-        }
-      }
-
-      if (state === 'monster-fall') {
-        const progress = Math.min(1, (now - stateStarted) / 820);
-        const gravity = progress * progress;
-        if (selectedLevel === 3) {
-          bossX = 184;
-          bossY = 67 + 58 * gravity;
-          bossMode = monsterFrozen ? 'frozen' : 'falling';
-          bossFreeze = monsterFrozen ? 1 : 0;
-        } else {
-          const monsterStartX = selectedLevel === 2 ? 150 : 184;
-          const monsterDrop = selectedLevel === 2 ? 15 : 30;
-          monsterX = monsterStartX + monsterDrop * gravity;
-          monsterY = 54 + 54 * gravity;
-          monsterMode = selectedLevel === 2 && monsterFrozen ? 'frozen' : 'falling';
-          monsterFreeze = selectedLevel === 2 && monsterFrozen ? 1 : 0;
-        }
-        if (progress >= 1) {
-          if (selectedLevel === 3) {
-            bossX = 184;
-            bossY = 125;
-            if (monsterFrozen) {
-              monsterCleared = true;
-              bossMode = 'frozen';
-              state = 'ready';
-              showStatus('冰封大魔王掉進陷阱，終於爬不出來了！');
-              updateControls();
-            } else {
-              state = 'monster-escape';
-              bossMode = 'falling';
-              showStatus('大魔王掉進陷阱了……牠好像還能跳出來！');
-            }
-          } else if (selectedLevel === 2) {
-            monsterX = 165;
-            monsterY = 108;
-            if (monsterFrozen) {
-              monsterCleared = true;
-              state = 'ready';
-              showStatus('冰封怪物掉進陷阱，終於爬不出來了！');
-              updateControls();
-            } else {
-              state = 'monster-escape';
-              showStatus('怪物掉進陷阱了……牠好像還能跳出來！');
-            }
-          } else {
-            state = 'coffee-ready';
-            monsterX = 214;
-            monsterY = 108;
-            showStatus('作業怪物掉進陷阱裡了！');
-            updateControls();
-          }
-          stateStarted = now;
-        }
-      } else if (state === 'monster-escape') {
-        const progress = Math.min(1, (now - stateStarted) / 760);
-        if (selectedLevel === 3) {
-          bossX = 184 - 76 * progress;
-          bossY = 125 - 58 * Math.sin(progress * Math.PI / 2);
-          bossMode = 'idle';
-        } else {
-          const trapX = selectedLevel === 2 ? 165 : 214;
-          monsterX = trapX + (88 - trapX) * progress;
-          monsterY = 108 - 54 * Math.sin(progress * Math.PI / 2);
-          monsterMode = 'idle';
-        }
-        if (progress >= 1) {
-          monsterEscaped = true;
-          state = 'ready';
-          stateStarted = now;
-          if (selectedLevel === 3) {
-            bossX = 108;
-            bossY = 67;
-            showStatus('沒凍住的大魔王跳出陷阱，跑到咖啡槽道旁了！');
-          } else {
-            monsterX = 88;
-            monsterY = 54;
-            showStatus('沒凍住的怪物跳出陷阱，跑到咖啡槽道旁了！');
-          }
-          updateControls();
-        }
-      } else if (selectedLevel === 3 && state === 'ready') {
-        bossX = monsterEscaped ? 108 : 184;
-        bossY = monsterEscaped ? 67 : (monsterCleared ? 125 : 67);
-        bossMode = monsterEscaped ? 'idle' : (monsterCleared ? 'frozen' : 'idle');
-        bossFreeze = monsterFrozen ? 1 : 0;
-      } else if (state === 'coffee-ready') {
-        monsterX = 214;
-        monsterY = 108;
-        monsterMode = 'trapped';
-      } else if (state === 'ice-water') {
-        iceProgress = Math.min(1, (now - stateStarted) / 1250);
-        iceFlow = iceProgress;
-        if (selectedLevel === 3) {
-          bossMode = monsterEscaped ? 'idle' : 'freezing';
-          bossFreeze = monsterEscaped ? 0 : Math.max(0, (iceProgress - 0.22) / 0.78);
-        } else {
-          monsterMode = monsterEscaped ? 'idle' : 'freezing';
-          monsterFreeze = monsterEscaped ? 0 : Math.max(0, (iceProgress - 0.22) / 0.78);
-        }
-        if (iceProgress >= 1) {
-          iceReleased = true;
-          if (!monsterEscaped) monsterFrozen = true;
-          state = 'ready';
-          stateStarted = now;
-          showStatus(monsterEscaped
-            ? '冰水淋空了平台，逃走的大魔王沒有被凍住！'
-            : (selectedLevel === 3
-              ? '冰水把大魔王凍住了！放下平台讓牠垂直落入陷阱。'
-              : '冰水把作業怪物凍成大冰塊了！'));
-          updateControls();
-        }
-      } else if (state === 'coffee-store') {
-        coffeeProgress = Math.min(1, (now - stateStarted) / 1050);
-        coffeeFlow = coffeeProgress;
-        if (coffeeProgress >= 1) {
-          coffeeStored = true;
-          state = 'ready';
-          stateStarted = now;
-          showStatus('咖啡已存入暫存槽；打開底部出口，讓暖流落到玩家身上。');
-          updateControls();
-        }
-      } else if (state === 'coffee-intercept') {
-        const progress = Math.min(1, (now - stateStarted) / (selectedLevel === 3 ? 1500 : 1250));
-        coffeeProgress = progress;
-        coffeeFlow = progress;
-        if (selectedLevel === 3) bossMode = 'drinking';
-        else monsterMode = 'drinking';
-        if (progress >= 1) {
-          state = 'failure';
-          stateStarted = now;
-          failureStarted = now;
-          if (selectedLevel === 3) bossMode = 'belch';
-          else monsterMode = 'belch';
-          showStatus(selectedLevel === 2
-            ? '怪物攔截了咖啡，組員凍成永久冷凍食品！'
-            : (selectedLevel === 3
-              ? '大魔王喝光了咖啡，組員已成為永久冷凍食品！'
-              : '咖啡被喝光了，組員已成為永久冷凍食品！'));
-          updateControls();
-        }
-      } else if (state === 'coffee-blocked') {
-        const progress = Math.min(1, (now - stateStarted) / 1250);
-        coffeeProgress = progress;
-        coffeeFlow = progress;
-        monsterMode = 'coffee-blocked';
-        monsterFreeze = Math.max(0.65, 1 - progress * 0.35);
-        if (progress >= 1) {
-          state = 'failure';
-          stateStarted = now;
-          failureStarted = now;
-          showStatus('咖啡撞上冰封怪物，暖流沒能送到組員！');
-          updateControls();
-        }
-      } else if (state === 'coffee-blocked-boss') {
-        const progress = Math.min(1, (now - stateStarted) / 1250);
-        coffeeProgress = progress;
-        coffeeFlow = progress;
-        bossMode = 'coffee-blocked';
-        bossFreeze = 1;
-        if (progress >= 1) {
-          state = 'failure';
-          stateStarted = now;
-          failureStarted = now;
-          showStatus('咖啡撞上冰封大魔王，暖流沒能送到組員！');
-          updateControls();
-        }
-      } else if (state === 'coffee-fall') {
-        coffeeProgress = Math.min(1, (now - stateStarted) / 1050);
-        coffeeFlow = coffeeProgress;
-        if (selectedLevel === 3) {
-          bossX = 184;
-          bossY = 125;
-          bossMode = 'trapped';
-        } else {
-          monsterX = selectedLevel === 2 ? 165 : 214;
-          monsterY = 108;
-          monsterMode = 'trapped';
-        }
-        if (coffeeProgress >= 1) {
-          state = 'thaw';
-          stateStarted = now;
-          showStatus('咖啡暖流抵達組員，冰塊開始融化！');
-        }
-      } else if (state === 'thaw') {
-        coffeeProgress = 1;
-        coffeeFlow = 1;
-        if (selectedLevel === 3) {
-          bossX = 184;
-          bossY = 125;
-          bossMode = 'trapped';
-        } else {
-          monsterX = selectedLevel === 2 ? 165 : 214;
-          monsterY = 108;
-          monsterMode = 'trapped';
-        }
-        const progress = Math.min(1, (now - stateStarted) / 1050);
-        iceAmount = 1 - progress;
-        memberShake = 0;
-        if (progress > 0.65) memberJump = Math.min(7, (progress - 0.65) * 20);
-        if (progress >= 1) win();
-      } else if (state === 'won') {
-        coffeeProgress = 1;
-        coffeeFlow = 1;
-        iceAmount = 0;
-        if (selectedLevel === 3) {
-          bossX = 184;
-          bossY = 125;
-          bossMode = 'trapped';
-        } else {
-          monsterX = selectedLevel === 2 ? 165 : 214;
-          monsterY = 108;
-          monsterMode = 'trapped';
-        }
-        memberJump = 3;
-      } else if (state === 'failure' || state === 'failed') {
-        const progress = state === 'failed' ? 1 : Math.min(1, (now - failureStarted) / 1100);
-        freezeImpact = progress;
-        coffeeProgress = 1;
-        coffeeFlow = selectedLevel === 1 ? 0 : 1;
-        if (selectedLevel === 3) {
-          if (thirdFailure === 'intercept') {
-            bossX = monsterEscaped ? 108 : 184;
-            bossY = monsterEscaped ? 67 : (monsterCleared ? 125 : 67);
-            bossMode = 'belch';
-          } else if (thirdFailure === 'boss') {
-            bossX = 184;
-            bossY = 67;
-            bossMode = 'coffee-blocked';
-            bossFreeze = 1;
-          } else {
-            bossX = 184;
-            bossY = monsterCleared ? 125 : 67;
-            bossMode = monsterCleared ? 'frozen' : 'idle';
-          }
-          bossFreeze = monsterFrozen ? 1 : bossFreeze;
-        } else if (selectedLevel === 2) {
-          if (monsterCleared) {
-            monsterX = 165;
-            monsterY = 108;
-            monsterMode = 'frozen';
-          } else if (monsterEscaped) {
-            monsterX = 88;
-            monsterY = 54;
-            monsterMode = 'belch';
-          } else if (monsterFrozen) {
-            monsterX = 150;
-            monsterY = 54;
-            monsterMode = 'coffee-blocked';
-          } else {
-            monsterX = 150;
-            monsterY = 54;
-            monsterMode = 'belch';
-          }
-          monsterFreeze = monsterFrozen ? 1 : 0;
-        } else {
-          monsterMode = 'belch';
-        }
-        iceAmount = 1;
-        memberShake = progress < 0.25 ? (1 - progress / 0.25) * 4 : 0;
-        if (progress >= 1 && state !== 'failed') {
-          state = 'failed';
-          if (selectedLevel === 3 && thirdFailure === 'boss') {
-            showStatus('咖啡撞上冰封大魔王，暖流沒能送到組員！');
-          } else if (selectedLevel === 3) {
-            showStatus('大魔王喝光了咖啡，組員已成為永久冷凍食品！');
-          } else if (selectedLevel === 2 && monsterFrozen && !monsterCleared) {
-            showStatus('咖啡撞上冰封怪物，暖流沒能送到組員！');
-          } else if (selectedLevel === 2) {
-            showStatus('怪物喝掉咖啡了，組員凍成永久冷凍食品！');
-          } else {
-            showStatus('咖啡被喝光了，組員已成為永久冷凍食品！');
-          }
-          updateControls();
-        }
-      }
-
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, renderCanvas.width, renderCanvas.height);
-      ctx.setTransform(ART_SCALE, 0, 0, ART_SCALE, 0, 0);
-      ctx.imageSmoothingEnabled = false;
-      const scene = selectedLevel === 2
-        ? { level: 2, iceReleased, iceProgress, monsterFrozen, monsterCleared, monsterEscaped, trapOpen: pulled.trap }
-        : (selectedLevel === 3
-          ? {
-            level: 3,
-            iceReleased,
-            iceProgress,
-            monsterFrozen,
-            monsterCleared,
-            monsterEscaped,
-            trapOpen: pulled.trap,
-            coffeeStored,
-            coffeeReleased: pulled.coffee,
-            outletOpen: pulled.outlet,
-            coffeeProgress,
-            state,
-            failureReason: thirdFailure
-          }
-          : null);
-      ctx.save();
-      ctx.scale(1, 4 / 3);
-      drawRoom(ctx, coffeeProgress, state, now, pulled.trap, scene);
-      if (selectedLevel === 3) drawBoss(ctx, bossX, bossY, now, bossMode, bossFreeze);
-      else drawMonster(ctx, monsterX, monsterY, now, monsterMode, monsterFreeze);
-      if ((selectedLevel === 2 || selectedLevel === 3) && iceFlow > 0) drawIceFlow(ctx, iceFlow, now, selectedLevel);
-      if (selectedLevel === 1) drawCoffeeFlow(ctx, coffeeFlow, state, now);
-      else if (selectedLevel === 2) drawSecondCoffeeFlow(ctx, coffeeFlow, state, now, scene);
-      else drawThirdCoffeeFlow(ctx, coffeeFlow, state, now, scene);
-      drawPins(ctx, pinShiftCoffee, pinShiftTrap, pinShiftIce, pinShiftOutlet);
-      if (state === 'failure' || state === 'failed') drawFailBurst(ctx, Math.min(1, (now - failureStarted) / 1100), now);
-      if (selectedLevel === 3 && state === 'won') {
-        drawFinalCelebration(ctx, now - celebrationStarted, THIRD_PLAYER_CENTER_X);
-      }
-      ctx.restore();
-      const memberX = selectedLevel === 3 ? THIRD_PLAYER_CENTER_X : PLAYER_CENTER_X;
-      pixel(ctx, memberX - 29, 230, 58, 5, colors.ink);
-      pixel(ctx, memberX - 27, 230.75, 54, 2, colors.wood);
-      pixel(ctx, memberX - 25, 231, 50, 0.5, colors.parchmentDark);
-      drawMembers(ctx, now, state, iceAmount, memberShake, memberJump, freezeImpact, memberX);
-      displayCtx.clearRect(0, 0, canvas.width, canvas.height);
-      displayCtx.imageSmoothingEnabled = false;
-      displayCtx.drawImage(renderCanvas, 0, 0, canvas.width, canvas.height);
       animation = requestAnimationFrame(draw);
+      if (!world) return;
+      const delta = Math.min(100, now - (lastTime || now));
+      lastTime = now;
+      carry += delta;
+      while (carry >= 1000 / 60) {
+        stepWorld(world);
+        carry -= 1000 / 60;
+      }
+      spawnParticles();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.imageSmoothingEnabled = false;
+      const jolt = shake > 0 ? Math.round(Math.sin(now / 20) * shake) : 0;
+      shake = Math.max(0, shake - 0.3);
+      ctx.drawImage(backdrop, jolt * ART_SCALE / 2, 0);
+      ctx.setTransform(ART_SCALE, 0, 0, ART_SCALE, jolt * ART_SCALE / 2, 0);
+      paintCells(ctx, world, now);
+      for (const book of world.books) paintBook(ctx, book);
+      for (const monster of world.creatures) paintMonster(ctx, monster, world, now);
+      paintHumans(now);
+      for (const pin of world.pins) paintPin(ctx, pin, pin.id === hoverPin);
+      if (world.result === 'lost' && world.reason.indexOf('stuck-coffee') === 0 || world.reason === 'no-coffee') paintFrozen(now);
+      paintParticles();
+      if (world.result === 'lost') {
+        ctx.globalAlpha = Math.min(0.25, (world.tick - world.resultTick) / 120);
+        pixel(ctx, 0, 0, BOARD_WIDTH, BOARD_HEIGHT, colors.roofDark);
+        ctx.globalAlpha = 1;
+      }
+      updateHud();
+      handleResult();
     }
 
-    // 繪製失敗時的咖啡噴濺、冰霜爆炸與飛散像素。
-    function drawFailBurst(ctx, progress, now) {
-      const burst = Math.floor((now / 36) % 8);
-      pixel(ctx, 167 + burst, 59 - burst, 5, 5, colors.parchment);
-      pixel(ctx, 177 + burst, 50 - burst, 5, 5, colors.parchmentDark);
-      pixel(ctx, 187 + burst, 43 - burst, 4, 4, colors.flower);
-      pixel(ctx, 172 - burst, 75 + burst, 4, 4, colors.wood);
-      if (progress > 0.42) {
-        pixel(ctx, 79 - burst, 127 - burst, 5, 5, colors.water);
-        pixel(ctx, 172 + burst, 130 - burst, 5, 5, colors.flower);
-        pixel(ctx, 86 + burst, 145 + burst, 4, 4, colors.water);
-        pixel(ctx, 182 - burst, 149 + burst, 4, 4, colors.water);
+    // 模擬分出勝負時更新文字與按鈕。
+    function handleResult() {
+      if (!world.result || endShown === world.result) return;
+      const elapsed = world.tick - world.resultTick;
+      if (world.result === 'won' && elapsed >= 20) {
+        endShown = 'won';
+        win();
+      } else if (world.result === 'lost' && elapsed >= 30) {
+        endShown = 'lost';
+        showStatus(loseText(world.reason));
+        updateControls();
       }
     }
 
-    // 根據關卡及抽出狀態繪製金色插銷。
-    function drawPins(ctx, coffeeShift, trapShift, iceShift, outletPinShift) {
-      const trapPin = selectedLevel === 2
-        ? pins.levelTwoTrap
-        : (selectedLevel === 3 ? pins.levelThreeTrap : pins.trap);
-      if (!pulled.coffee || state === 'pulling' && activePin === 'coffee') drawPin(ctx, pins.coffee, coffeeShift, 0);
-      if (!pulled.trap || state === 'pulling' && activePin === 'trap') drawPin(ctx, trapPin, trapShift, 0);
-      if ((selectedLevel === 2 || selectedLevel === 3) && (!pulled.ice || state === 'pulling' && activePin === 'ice')) {
-        drawPin(ctx, pins.ice, iceShift, 0);
+    // 換算點擊位置到邏輯像素，找出最近的插銷。
+    function pinAt(event) {
+      if (!world) return 0;
+      const rect = canvas.getBoundingClientRect();
+      const x = (event.clientX - rect.left) / rect.width * BOARD_WIDTH;
+      const y = (event.clientY - rect.top) / rect.height * BOARD_HEIGHT;
+      let best = 0;
+      let bestDistance = 14;
+      for (const pin of world.pins) {
+        if (pin.state !== 'in') continue;
+        const geometry = pinGeometry(pin);
+        const ringDistance = Math.hypot(x - geometry.ring.x, y - geometry.ring.y) - 4;
+        const shaft = geometry.shaft;
+        const dx = Math.max(shaft.x - x, 0, x - (shaft.x + shaft.w));
+        const dy = Math.max(shaft.y - y, 0, y - (shaft.y + shaft.h));
+        const distance = Math.min(ringDistance, Math.hypot(dx, dy) + 2);
+        if (distance < bestDistance) {
+          best = pin.id;
+          bestDistance = distance;
+        }
       }
-      if (selectedLevel === 3 && (!pulled.outlet || state === 'pulling' && activePin === 'outlet')) {
-        drawPin(ctx, pins.outlet, outletPinShift, 0);
+      return best;
+    }
+
+    // 點畫布上的插銷就拔掉它。
+    function clickBoard(event) {
+      const id = pinAt(event);
+      if (id) pull(id);
+    }
+
+    // 滑鼠移到插銷上時讓拉環發亮。
+    function hoverBoard(event) {
+      hoverPin = pinAt(event);
+    }
+
+    // 鍵盤 1～5 拔插銷，R 重新開始。
+    function handleKey(event) {
+      if (!world) return;
+      const id = Number(event.key);
+      if (id >= 1 && id <= 5) {
+        pull(id);
+        event.preventDefault();
+      } else if (event.key === 'r' || event.key === 'R') {
+        if (!rewardPending) selectLevel(level.id);
       }
     }
 
-    // 將輔助按鈕操作轉交給插銷或重試流程。
+    // 將按鈕操作轉交給插銷或重試流程。
     function handleControl(event) {
-      const button = event.target.closest('[data-pin], [data-retry], [data-next-level], [data-menu]');
-      if (!button) return;
-      if (button.hasAttribute('data-retry')) restart();
-      else if (button.hasAttribute('data-next-level')) selectLevel(selectedLevel + 1);
+      const button = event.target.closest('button');
+      if (!button || button.disabled) return;
+      if (button.dataset.pin) pull(Number(button.dataset.pin));
+      else if (button.hasAttribute('data-retry')) selectLevel(level.id);
+      else if (button.hasAttribute('data-next-level')) selectLevel(level.id + 1);
+      else if (button.hasAttribute('data-hint')) showStatus('提示：' + level.hint);
       else if (button.hasAttribute('data-menu')) showLevelMenu();
-      else pullPin(button.dataset.pin);
     }
 
     // 從關卡選單開始指定關卡。
     function handleLevelSelect(event) {
       const button = event.target.closest('[data-select-level]');
-      if (!button) return;
-      selectLevel(Number(button.dataset.selectLevel));
+      if (button) selectLevel(Number(button.dataset.selectLevel));
     }
 
     controls.addEventListener('click', handleControl);
-    el.querySelector('.deadline-end-controls').addEventListener('click', handleControl);
+    endControls.addEventListener('click', handleControl);
     levelOptions.addEventListener('click', handleLevelSelect);
     canvas.addEventListener('click', clickBoard);
+    canvas.addEventListener('pointermove', hoverBoard);
     el.addEventListener('keydown', handleKey);
-    updateControls();
     animation = requestAnimationFrame(draw);
 
     return function unmountMinigame() {
@@ -1587,9 +1368,10 @@
       cancelAnimationFrame(animation);
       window.clearTimeout(toastTimer);
       controls.removeEventListener('click', handleControl);
-      el.querySelector('.deadline-end-controls').removeEventListener('click', handleControl);
+      endControls.removeEventListener('click', handleControl);
       levelOptions.removeEventListener('click', handleLevelSelect);
       canvas.removeEventListener('click', clickBoard);
+      canvas.removeEventListener('pointermove', hoverBoard);
       el.removeEventListener('keydown', handleKey);
       el.innerHTML = '';
     };
