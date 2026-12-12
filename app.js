@@ -343,6 +343,7 @@ async function setStreetCheck(index,checked) {
   if(!step)return false;
   const task=work.rows.find(row=>row.id===step.taskId);
   if(!task||task.delivered_at)throw new Error('已交付的任務不能修改待辦');
+  if(task.assignee_id!==flow.user.id&&!task.assignee_id?.startsWith('fake-'))throw new Error('只有這項任務的負責人能勾待辦');
   const id=step.taskId+'-'+step.stepIndex;
   if(checked){
     try{await Store.insert('todo_checks',{id,task_id:step.taskId,step_index:step.stepIndex,checked_by:flow.user.id,checked_at:new Date().toISOString()});}
