@@ -112,22 +112,26 @@ canvas { image-rendering:pixelated; }
 .pixel-lock::before { content:""; position:absolute; inset:-4px 2px 4px; border:2px solid var(--wood-dark); }
 
 /* 聊天廣場與訊息列表 */
-.chat-square canvas { display:block; width:100%; height:auto; background:var(--grass); }
-.chat-log { display:grid; gap:var(--s2); max-height:320px; overflow-y:auto; }
+.chat-page { display:flex; flex-direction:column; height:calc(100vh - 260px); min-height:360px; background:var(--paper); border:4px solid var(--ink); }
+.chat-head { padding:var(--s2) var(--s3); background:var(--paper-dark); border-bottom:2px solid var(--wood-dark); }
+.chat-head h2 { margin:0; }
+.chat-roster { margin:0; font-size:12px; }
+.chat-log { flex:1; display:flex; flex-direction:column; gap:2px; padding:var(--s3); overflow-y:auto; }
 .chat-entry { display:flex; align-items:flex-start; gap:var(--s2); min-width:0; }
-.chat-entry canvas { flex:none; width:32px; height:32px; background:var(--paper-dark); border:1px solid var(--wood-dark); }
-.chat-entry > div { max-width:82%; padding:var(--s1) var(--s2); background:var(--paper-dark); overflow-wrap:anywhere; }
+.chat-first { margin-top:var(--s2); }
+.chat-entry canvas { flex:none; width:32px; height:32px; background:var(--paper-dark); border:1px solid var(--wood-dark); image-rendering:pixelated; }
+.chat-entry canvas.chat-spacer { visibility:hidden; height:1px; }
+.chat-entry > div { max-width:75%; padding:var(--s1) var(--s3); background:#FFFFFF; border:1px solid var(--wood-dark); border-radius:12px; border-top-left-radius:4px; overflow-wrap:anywhere; }
 .chat-entry p { margin:0; }
-.chat-entry strong { font-size:13px; }
-.chat-entry time { display:block; font-size:12px; }
+.chat-entry strong { display:block; font-size:12px; }
+.chat-entry time { display:block; font-size:11px; opacity:.7; text-align:right; }
+.chat-status { margin:0; padding:0 var(--s3); }
 .chat-status:empty { display:none; }
 .chat-mine { justify-content:flex-end; }
-.chat-mine > div { background:var(--gold); }
+.chat-mine > div { background:var(--gold); border-top-left-radius:12px; border-top-right-radius:4px; }
 .chat-system { justify-content:center; font-size:13px; }
-.chat-compose { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--s2); margin-block:var(--s3); align-items:center; }
+.chat-compose { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--s2); padding:var(--s2); border-top:2px solid var(--wood-dark); background:var(--paper-dark); align-items:center; }
 .chat-compose input { min-height:44px; margin:0; }
-.chat-reactions { display:flex; flex-wrap:wrap; gap:var(--s2); }
-.chat-reactions button { min-width:44px; padding:var(--s2); }
 
 /* 通知鈴鐺與清單 */
 header { position:relative; }

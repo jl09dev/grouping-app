@@ -22,6 +22,20 @@
     wall: { x: 128, y: 133, length: 30 }
   };
 
+  // 畫布內部用四倍解析度繪製，文字和組員造型會比較清楚。
+  const boardScale = 4;
+  const boardFont = '700 12px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif';
+
+  // 先描一圈對比色再寫字，讓標籤在任何背景上都看得清楚。
+  function boardText(ctx, text, x, y) {
+    const fill = ctx.fillStyle;
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = fill === colors.parchment.toLowerCase() ? colors.ink : colors.parchment;
+    ctx.strokeText(text, x, y);
+    ctx.fillText(text, x, y);
+  }
+
   // 在畫布上繪製像素矩形。
   function pixel(ctx, x, y, width, height, color) {
     ctx.fillStyle = color;
@@ -303,17 +317,17 @@
   // 標示第三關的咖啡槽、冰水槽、大魔王、冰牆及安全槽。
   function drawThirdRoomText(ctx) {
     ctx.textBaseline = 'top';
-    ctx.font = '12px sans-serif';
+    ctx.font = boardFont;
     ctx.fillStyle = colors.ink;
-    ctx.fillText('咖啡', 34, 39);
-    ctx.fillText('冰水', 245, 29);
-    ctx.fillText('期末大魔王', 130, 17);
-    ctx.fillText('組員', 102, 117);
-    ctx.fillText('冰牆', 100, 102);
+    boardText(ctx, '咖啡', 34, 39);
+    boardText(ctx, '冰水', 245, 29);
+    boardText(ctx, '期末大魔王', 130, 17);
+    boardText(ctx, '組員', 102, 117);
+    boardText(ctx, '冰牆', 100, 102);
     ctx.fillStyle = colors.parchment;
-    ctx.fillText('陷阱', 198, 122);
+    boardText(ctx, '陷阱', 198, 122);
     ctx.fillStyle = colors.ink;
-    ctx.fillText('安全槽', 270, 117);
+    boardText(ctx, '安全槽', 270, 117);
   }
 
   // 繪製第三關咖啡流動、被阻擋、冷卻或安全抵達組員的動畫。
@@ -661,25 +675,25 @@
   // 繪製隔間標籤，不透露插銷的正確操作順序。
   function drawRoomText(ctx) {
     ctx.textBaseline = 'top';
-    ctx.font = '12px sans-serif';
+    ctx.font = boardFont;
     ctx.fillStyle = colors.ink;
-    ctx.fillText('咖啡', 34, 39);
-    ctx.fillText('作業怪物', 174, 23);
-    ctx.fillText('組員', 102, 117);
-    ctx.fillText('陷阱', 247, 126);
+    boardText(ctx, '咖啡', 34, 39);
+    boardText(ctx, '作業怪物', 174, 23);
+    boardText(ctx, '組員', 102, 117);
+    boardText(ctx, '陷阱', 247, 126);
   }
 
   // 標示第二關的咖啡、冰水、組員與陷阱。
   function drawSecondRoomText(ctx) {
     ctx.textBaseline = 'top';
-    ctx.font = '12px sans-serif';
+    ctx.font = boardFont;
     ctx.fillStyle = colors.ink;
-    ctx.fillText('咖啡', 34, 39);
-    ctx.fillText('冰水', 245, 29);
-    ctx.fillText('作業怪物', 137, 22);
-    ctx.fillText('組員', 102, 117);
+    boardText(ctx, '咖啡', 34, 39);
+    boardText(ctx, '冰水', 245, 29);
+    boardText(ctx, '作業怪物', 137, 22);
+    boardText(ctx, '組員', 102, 117);
     ctx.fillStyle = colors.parchment;
-    ctx.fillText('陷阱', 198, 126);
+    boardText(ctx, '陷阱', 198, 126);
   }
 
   // 繪製粗金色插銷、深色輪廓與圓形拉環。
@@ -885,7 +899,7 @@
           '</div>' +
         '</section>' +
         '<section class="deadline-play-area" hidden>' +
-          '<canvas class="deadline-board" width="320" height="180" tabindex="0" aria-label="像素拔插銷解謎場景，點擊金色圓環插銷操作"></canvas>' +
+          '<canvas class="deadline-board" width="1280" height="720" tabindex="0" aria-label="像素拔插銷解謎場景，點擊金色圓環插銷操作"></canvas>' +
           '<p class="deadline-status" role="status" aria-live="polite"></p>' +
           '<div class="deadline-controls" aria-label="插銷操作">' +
             '<button type="button" data-pin="coffee">左側插銷</button>' +
@@ -1137,8 +1151,8 @@
     // 將畫布點擊座標對應到所選關卡的金色拉環。
     function clickBoard(event) {
       const bounds = canvas.getBoundingClientRect();
-      const x = (event.clientX - bounds.left) * canvas.width / bounds.width;
-      const y = (event.clientY - bounds.top) * canvas.height / bounds.height;
+      const x = (event.clientX - bounds.left) * canvas.width / boardScale / bounds.width;
+      const y = (event.clientY - bounds.top) * canvas.height / boardScale / bounds.height;
       if (x >= 69 && x <= 149 && y >= 57 && y <= 84) pullPin('coffee');
       else if (selectedLevel === 1 && x >= 167 && x <= 262 && y >= 91 && y <= 119) pullPin('trap');
       else if (selectedLevel === 2 && x >= 127 && x <= 205 && y >= 88 && y <= 118) pullPin('trap');
@@ -1522,7 +1536,9 @@
         }
       }
 
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.setTransform(boardScale, 0, 0, boardScale, 0, 0);
       ctx.imageSmoothingEnabled = false;
       const scene = selectedLevel === 2
         ? { level: 2, iceReleased, iceProgress, monsterFrozen, monsterCleared, monsterEscaped, trapOpen: pulled.trap }
