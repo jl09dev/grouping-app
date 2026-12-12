@@ -1,6 +1,6 @@
 (function () {
   // 素材代號（之後換成手繪素材時，在 game/tiles.js 實作同名代號即可，沒有實作的代號沿用下方色塊畫法）：
-  // TILES.draw(ctx, 'grass' | 'path' | 'path-edge', x, y, 1)：x, y 是 16×16 格子的左上角。
+  // TILES.draw(ctx, 'grass' | 'path' | 'path-edge', x, y, 1, worldX)：x, y 是 16×16 格子的左上角，worldX 是未扣鏡頭的世界 x。
   // TILES.drawObject(ctx, 代號, x, y, 1, frame)：x, y 是物件底部中央；畫好回傳 true。
   //   'board-task' 任務告示牌、'house-submit' 繳交處、'house-wardrobe' 換裝屋、'arcade' 遊戲機、
   //   'tree' 樹、'bush' 草叢、'pond' 池塘、'rocks' 石頭、'gate' 路段拱門、'flowerbed' 花圃。
@@ -40,8 +40,13 @@
     function resize() {
       const width = frame.clientWidth, height = frame.clientHeight;
       if (!width || !height) return;
-      scale = Math.max(2,Math.floor(height/H),Math.floor(width/240));
-      while (scale>2 && height/scale<130) scale--;
+      if (width >= 600) {
+        // 電腦版：至少看到約 250×170 的世界，屋頂、道路和下方花圃都在畫面裡。
+        scale = Math.max(2,Math.floor(Math.min(width/250,height/170)));
+      } else {
+        scale = Math.max(2,Math.floor(height/H),Math.floor(width/240));
+        while (scale>2 && height/scale<130) scale--;
+      }
       ratio = window.devicePixelRatio || 1;
       cssWidth = width; cssHeight = height;
       viewW = width/scale; viewH = height/scale;
@@ -170,7 +175,7 @@
         const x = tile*16;
         for (let y=top;y<bottom;y+=16) {
           const kind = y>=80 && y<144 ? (y===80||y===128?'path-edge':'path') : 'grass';
-          try { if (tiles && tiles.draw(ctx,kind,x-camera,y,1)===true) continue; } catch (_) {}
+          try { if (tiles && tiles.draw(ctx,kind,x-camera,y,1,x)===true) continue; } catch (_) {}
           if (kind!=='grass') {
             rect(x,y,16,16,palette.path);
             if (y===80) rect(x,y,16,2,palette.edge);
@@ -244,11 +249,17 @@
 
     // 以目前章節畫出四階段的吉祥物。
     function drawPet(x,y) {
+      const form = petForm(), sway = Math.floor(now/150)%2;
+      if (art('pet',x,y,form*2+sway)) { zoomed(x,y,1.5,()=>drawPetAccessory(0,0,[11,9,11,12][form])); return; }
       zoomed(x,y,1.6,()=>drawPetShape(0,0));
+    }
+    // 目前吉祥物的型態：0 是蛋，1 到 3 依章節長大。
+    function petForm() {
+      return handoff ? chapter() : Math.max(0,window.MASCOT.forms.findIndex(form=>form.id===api.state().mascot));
     }
     // 吉祥物本體，座標以腳底為原點。
     function drawPetShape(x,y) {
-      const form = handoff ? chapter() : Math.max(0,window.MASCOT.forms.findIndex(form=>form.id===api.state().mascot)), sway = Math.floor(now/150)%2;
+      const form = petForm(), sway = Math.floor(now/150)%2;
       if (form===0) {
         rect(x-4,y-9,8,8,palette.ink); rect(x-3,y-8,6,6,palette.paper);
         rect(x-2,y-7,2,2,palette.gold); rect(x+1,y-5,1,1,palette.wood);

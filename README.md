@@ -30,7 +30,7 @@ python -m http.server 5500 --bind 127.0.0.1
 
 `config.js` 預設使用 Supabase。離線資料驗收可暫時將 `BACKEND` 設成 `"local"`，用訪客暱稱登入；測完還原，不提交測試設定。local 的資料在同來源瀏覽器 localStorage 共用，登入狀態在各分頁 sessionStorage；不會同步到其他裝置，也不支援 Google 登入。Supabase 模式使用已設定的 Google provider，並可由 `ALLOW_GUEST` 控制是否顯示訪客登入。
 
-只載入現有選配模組；目前 `game/icebreaker.js` 已提供，`game/tiles.js` 尚未交付。不要為缺少 tiles.js 新增空檔或讓頁面發出 404。
+只載入現有選配模組；目前 `game/icebreaker.js` 和 `game/tiles.js`（小鎮街道素材）都已提供，兩者都列在 `config.js` 的 `OPTIONAL_MODULES`。
 
 ## 修改題目或資料
 
@@ -41,7 +41,7 @@ python -m http.server 5500 --bind 127.0.0.1
 | 分支 | 負責人 | 工作與目前狀態 |
 |---|---|---|
 | `dev1-avatar` | A | 小人、換裝、商店；main 已有小人與商店整合及 PixelLab 轉向圖，分支後續仍有換裝更新，依 PR 審查合併 |
-| `dev2-street` | B | 地圖素材包；`game/tiles.js` 未交付，main 目前使用 street.js 既有繪圖 |
+| `dev2-street` | B | 地圖素材包；`game/tiles.js` 使用 Sunnyside World 素材畫地面、道路、房子、樹和小擺設，告示牌、遊戲機、閘門仍用 street.js 既有繪圖 |
 | `dev3-chat` | C | 破冰遊戲；`game/icebreaker.js` 已合併與接入 main，聊天室由負責人維護 |
 | `dev4-minigame` | D | Deadline 大逃亡小遊戲；`game/minigame.js`、`test-d.html` 已合併與接入 main |
 | `main` | 芊禕 | 後端、登入、聊天室、像素街道與整合部署 |
@@ -50,3 +50,7 @@ python -m http.server 5500 --bind 127.0.0.1
 2. 只改 GAME_SPEC 第 1 節或本次明確授權的檔案；跨分工改動先找負責人。
 3. 每個任務一個 commit，完成後開 Pull Request 到 main，由芊禕審查合併；不直接 push main。
 4. 依 GAME_SPEC 第 7 節，在 390px 和電腦寬測試；逐項記錄通過／失敗及重現步驟，不宣稱未執行的測試通過。
+
+## 素材來源
+
+小鎮街道的地面、道路、房子、樹和小擺設來自 [Sunnyside World](https://danieldiggle.itch.io/sunnyside)，作者 Daniel Diggle。只放用到的裁切圖（`assets/town/sunnyside/`），依作者條款可修改、可商用，不可單獨轉售或重新打包素材，也不可拿去訓練 AI。

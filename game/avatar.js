@@ -6646,7 +6646,8 @@
     let count = 0;
     for (let i = 0; i < data.length; i += 4) {
       const r = data[i], g = data[i + 1], b = data[i + 2];
-      if (!data[i + 3] || Math.max(r, g, b) < 54) continue;
+      // 帽 T 的長褲原稿是深色布料，門檻改低，正面才會和側面、背面一樣整套同色。
+      if (!data[i + 3] || Math.max(r, g, b) < (id === 'SH-bottom' ? 25 : 54)) continue;
       const column = (i / 4) % 128, row = Math.floor(i / 512);
       const face = wardrobeArt[id]?.slot === 'face';
       const highlight = Math.min(r, g, b) > 210;

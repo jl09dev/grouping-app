@@ -351,6 +351,93 @@ async function setStreetCheck(index,checked) {
   }else await Store.remove('todo_checks',id);
   await refreshWork();return true;
 }
+// 讀取這位使用者有沒有選簡潔模式，預設是小鎮。
+function simpleMode(){
+  try{return !!flow.user&&localStorage.getItem('ga_view_'+flow.user.id)==='simple';}catch{return false;}
+}
+// 記住這位使用者選的顯示方式。
+function setSimpleMode(on){
+  try{localStorage.setItem('ga_view_'+flow.user.id,on?'simple':'town');}catch{}
+}
+// 在標題下方放小鎮和簡潔模式的切換鈕，只在分工頁顯示。
+function renderViewSwitch(show){
+  let bar=document.querySelector('#view-switch');
+  if(!show){if(bar)bar.hidden=true;return;}
+  if(!bar){
+    bar=document.createElement('div');bar.id='view-switch';bar.className='view-switch';
+    bar.setAttribute('role','group');bar.setAttribute('aria-label','分工頁顯示方式');
+    (document.querySelector('#hint')||document.querySelector('#title')).after(bar);
+  }
+  const simple=simpleMode();
+  bar.hidden=false;
+  bar.innerHTML=[['town','小鎮模式'],['simple','簡潔模式']].map(([id,label])=>`<button type="button" data-action="view-${id}" aria-pressed="${(id==='simple')===simple}">${label}</button>`).join('');
+}
+let simplePreparing=false;
+// 簡潔模式：不用小鎮，直接用清單看組員、任務、待辦和交付。
+function simpleTasks(){
+  const group=members(),ownerName=id=>group.find(m=>m.id===id)?.name||'未認領';
+  const people=`<article class="card simple-card"><h2>組員與角色</h2>${group.map(m=>`<div class="member">${rolePortrait(m.roles[0],40,m.name.slice(-1),m.id==='me'?'avatar me':'avatar')}<div><strong>${esc(m.name)}${m.id==='me'?'（你）':''}</strong><div>${tags(m.roles)}</div></div></div>`).join('')}</article>`;
+  const chat=`<article class="card simple-card"><h2>組員聊天</h2><p>討論和交接可以在聊天頁進行。</p>${button('打開聊天','go-chat','btn-secondary')}</article>`;
+  if(state.step==='A'){
+    if(!state.teamTasks.length&&!simplePreparing){simplePreparing=true;void runWork(ensureTasks).finally(()=>{simplePreparing=false;});}
+    const body=work.seeding||!state.teamTasks.length?'<p role="status">正在建立任務…</p>':taskSetup(group);
+    return `<div class="simple-view"><article class="card simple-card"><h2>認領任務</h2>${body}</article>${people}${chat}</div>`;
+  }
+  const stageIndex=stages.findIndex(s=>s.id===state.currentStage);
+  let current;
+  if(state.currentStage===null){
+    current=`<article class="card simple-card"><h2>專案完成了</h2><p>所有階段都已交付，辛苦了。</p></article>`;
+  }else{
+    const {groups,total,completed}=stageGuide(),{goal,deliverable,meeting}=window.STAGE_GUIDES[state.currentStage];
+    const canDeliver=groups.some(({task})=>!task.delivered_at&&(state.assignments[task.id]==='me'||String(state.assignments[task.id]).startsWith('fake-')));
+    current=`<article class="card simple-card"><small>目前階段 ${stageIndex+1} / ${stages.length}</small><h2>${esc(stages[stageIndex].name)}</h2>
+      <dl class="simple-facts"><dt>目標</dt><dd>${esc(goal)}</dd><dt>要交接的成果</dt><dd>${esc(deliverable)}</dd><dt>待辦進度</dt><dd>${completed} / ${total}</dd></dl>
+      ${groups.map(({task,steps})=>{const owner=state.assignments[task.id],canCheck=owner==='me'||String(owner).startsWith('fake-');return `<section class="simple-task"><h3>${esc(task.name)}</h3><p class="muted">負責人：${esc(ownerName(owner))}${task.delivered_at?'・已交付':canCheck?'':'・只有負責人能勾'}</p>${steps.map(step=>`<label class="todo"><input type="checkbox" data-simple-check="${step.index}" ${step.checked?'checked':''} ${task.delivered_at||!canCheck?'disabled':''}><span>${esc(step.text)}</span></label>`).join('')}</section>`;}).join('')}
+      ${canDeliver?button('交付這階段的任務','simple-deliver'):'<p class="muted">這階段沒有等你交付的任務。</p>'}
+      <h3 class="section-gap">建議的短會</h3><p>${esc(meeting)}</p>${button(state.meetingDone?'已開會 ✓':'已開完會','simple-meeting','btn-secondary')}</article>`;
+  }
+  const progress=`<article class="card simple-card"><h2>專案進度</h2><ol class="simple-stages">${stages.map((s,i)=>{const status=state.currentStage===null||i<stageIndex?'已完成':i===stageIndex?'進行中':'未開始';return `<li class="${i===stageIndex?'current':''}"><strong>${esc(s.name)}</strong><span>${esc(stageOwners(s.id,group)||'未認領')} <span class="simple-badge ${status==='進行中'?'is-active':status==='已完成'?'is-done':''}">${status}</span></span></li>`;}).join('')}</ol></article>`;
+  const all=`<article class="card simple-card"><h2>全組分工</h2><table class="simple-table"><thead><tr><th>任務</th><th>負責人</th><th>狀態</th></tr></thead><tbody>${state.teamTasks.map(t=>`<tr class="${state.assignments[t.id]==='me'?'mine':''}"><td>${esc(t.name)}</td><td>${esc(ownerName(state.assignments[t.id]))}</td><td>${t.delivered_at?'已完成':t.stage===state.currentStage?'進行中':'未開始'}</td></tr>`).join('')}</tbody></table></article>`;
+  return `<div class="simple-view">${current}${progress}${all}${people}${chat}</div>`;
+}
+// 小鎮右上角的進度提醒：全組進度、你的待辦和下一步，也提醒可以改用簡潔模式。
+function renderStreetProgress(){
+  const chapter=document.querySelector('#tasks .hud-chapter');
+  if(!chapter)return;
+  let box=chapter.querySelector('.street-progress');
+  if(!box){box=document.createElement('div');box.className='street-progress';chapter.append(box);}
+  let saved=null;try{saved=sessionStorage.getItem('ga_progress');}catch{}
+  const open=saved?saved==='open':matchMedia('(min-width: 600px)').matches;
+  const {lines,short}=streetProgressLines();
+  box.classList.toggle('closed',!open);
+  if(!open){box.innerHTML=`<button type="button" data-action="progress-open" aria-label="打開進度提醒">進度・${esc(short)}</button>`;return;}
+  box.innerHTML=`<div class="street-progress-head"><strong>進度提醒</strong><button type="button" data-action="progress-close" aria-label="收起進度提醒">×</button></div>
+    ${lines.map(([label,text])=>`<p><span>${label}</span>${esc(text)}</p>`).join('')}
+    <button type="button" class="street-progress-switch" data-action="view-simple">改用清單看：簡潔模式</button>`;
+}
+// 依目前階段算出進度提醒的文字。
+function streetProgressLines(){
+  if(state.step==='A'){
+    const tasks=state.teamTasks||[],claimed=tasks.filter(t=>state.assignments[t.id]).length;
+    if(!tasks.length)return {short:'還沒分工',lines:[['全組','還沒開始分工'],['下一步','到任務告示牌開始認領任務']]};
+    return {short:`認領 ${claimed}/${tasks.length}`,lines:[['全組',`已認領 ${claimed} / ${tasks.length} 個任務`],['下一步','到任務告示牌認領任務，全組好了按「開始專案」']]};
+  }
+  if(state.currentStage===null)return {short:'完成',lines:[['全組','專案完成了'],['下一步','可以去遊戲機或換裝屋逛逛']]};
+  const index=stages.findIndex(s=>s.id===state.currentStage),{groups,total,completed}=stageGuide();
+  const lines=[['全組',`這章待辦完成 ${completed} / ${total}`]];
+  const mine=groups.filter(g=>state.assignments[g.task.id]==='me');
+  if(!mine.length){
+    const later=stages.slice(index+1).find(s=>state.teamTasks.some(t=>t.stage===s.id&&state.assignments[t.id]==='me'));
+    lines.push(['你的任務','這章沒有'],['下一步',later?`等組員交付，「${later.name}」那章再換你`:'等組員交付，可以先去遊戲機或換裝屋']);
+    return {short:`${completed}/${total}`,lines};
+  }
+  const steps=mine.flatMap(g=>g.steps),done=steps.filter(s=>s.checked).length;
+  lines.push(['你的任務',`${mine.map(g=>g.task.name).join('、')}・待辦 ${done} / ${steps.length}`]);
+  if(mine.every(g=>g.task.delivered_at))lines.push(['下一步','你已交付，等組員交付這章其他任務']);
+  else if(done<steps.length)lines.push(['下一步',`到任務告示牌勾完剩下 ${steps.length-done} 個待辦`]);
+  else lines.push(['下一步','走到繳交處交付這章的任務']);
+  return {short:`你 ${done}/${steps.length}`,lines};
+}
 // 啟動街道或更新其任務編輯面板。
 function renderTasks(){
   const el=document.querySelector('#tasks'),group=members();
@@ -358,6 +445,7 @@ function renderTasks(){
     if(street){street.unmount();street=null;}
     stopIcebreaker();
     stopWork();
+    renderViewSwitch(false);
     if(activeTab==='tasks')el.innerHTML=empty('分組完成後，就能開始分工','去分組','group','list');
     return;
   }
@@ -366,6 +454,13 @@ function renderTasks(){
     void watchWork(flow.member.group_id).catch(showFlowError);return;
   }
   if(!work.ready)return;
+  renderViewSwitch(true);
+  if(simpleMode()){
+    if(street){street.unmount();street=null;}
+    document.querySelector('#title').textContent='專案分工';
+    const scroll=window.scrollY;el.innerHTML=simpleTasks();paintPortraits();window.scrollTo(0,scroll);
+    return;
+  }
   if(!street){
     street=window.mountStreet(el,{
       state:()=>({stage:state.currentStage,step:state.step,meetingDone:state.meetingDone,members:members(),
@@ -381,6 +476,7 @@ function renderTasks(){
       deliver:()=>runWork(deliverTasks),paint:paintPortraits,toast,esc
     });
   }else street.refresh();
+  renderStreetProgress();
 }
 // ===== 小組分工資料同步 =====
 const work={groupId:null,group:null,rows:[],checks:[],ready:false,seeding:false,generation:0,
@@ -1101,8 +1197,60 @@ document.addEventListener('submit',function(event) {
   });
 });
 // 更新四個分頁及導覽狀態。
+// 每一頁上方顯示下一步要做什麼；按 × 收起後，同一句提示這次登入不再出現。
+function showHint(text) {
+  let bar = document.querySelector('#hint');
+  if (!bar) {
+    bar = document.createElement('p');
+    bar.id = 'hint'; bar.className = 'step-hint'; bar.setAttribute('role','status');
+    bar.innerHTML = '<span></span><button type="button" class="btn-ghost" aria-label="收起提示">×</button>';
+    bar.querySelector('button').addEventListener('click', () => {
+      try { sessionStorage.setItem('ga_hint_off_' + bar.dataset.text, '1'); } catch {}
+      bar.hidden = true;
+    });
+    document.querySelector('#title').after(bar);
+  }
+  let off = false;
+  try { off = !!sessionStorage.getItem('ga_hint_off_' + text); } catch {}
+  bar.dataset.text = text || '';
+  bar.querySelector('span').textContent = text || '';
+  bar.hidden = !text || off;
+}
+// 等待分組時的提示。
+function entryHint() {
+  if (!flow.loaded || !flow.user || !flow.classroom || isTeacher()) return '';
+  if (flow.classroom.status === 'grouping') return '正在分組，稍等一下就會跳到分組結果。';
+  if (flow.member?.ready) return '你已準備好了，全班到齊會自動分組，這頁會自己更新。';
+  return '';
+}
+// 依目前分頁和進度，告訴使用者下一步要做什麼。
+function pageHint(tab) {
+  if (isTeacher()) return '';
+  const touch = matchMedia('(pointer: coarse)').matches;
+  if (tab === 'quiz') {
+    if (state.result) return flow.member?.ready ? '' : '看完你的角色後，按下面的「準備分組」。';
+    return state.quizStarted ? '點最像你的選項，會自動跳到下一題。' : '按「開始測驗」，回答 12 題就知道你的團隊角色。';
+  }
+  if (tab === 'group') return members().length ? '看看組員和推薦的分工方式，好了按最下面的「開始組隊」。' : '';
+  if (tab === 'chat') return '在下面輸入訊息跟組員打招呼，聊完按下方「分工」繼續。';
+  if (tab === 'avatar') return '選好膚色、髮型和衣服，可以在下面小地圖試走，好了按「完成，進入街道」。';
+  if (tab === 'tasks' && members().length) {
+    const finished = state.teamTasks?.length && state.teamTasks.every(task => task.delivered_at);
+    if (simpleMode()) {
+      if (state.step === 'A') return '在下面認領任務，全組都認領好後按最下面的「開始專案」。';
+      if (finished) return '專案完成了！想回小鎮看看可以按上面的「小鎮模式」。';
+      return '勾完你負責的待辦，再按「交付這階段的任務」。想回小鎮可以按上面的「小鎮模式」。';
+    }
+    const move = touch ? '用畫面上的方向鈕' : '用方向鍵或 WASD ';
+    const act = touch ? '按 A ' : '按空白鍵';
+    if (state.step === 'A') return move + '走到任務告示牌，' + act + '打開，全組認領好任務後按「開始專案」。';
+    if (state.teamTasks?.length && state.teamTasks.every(task => task.delivered_at)) return '專案完成了！可以去遊戲機或換裝屋逛逛。';
+    return '到任務告示牌' + act + '勾完你的待辦，再走到繳交處' + act + '交付；不是你的階段可以去遊戲機或換裝屋。';
+  }
+  return '';
+}
 function render() {
-  if (renderEntry()) return;
+  if (renderEntry()) { showHint(entryHint()); return; }
   const requested = location.hash.slice(1);
   const tabs = [['quiz','測驗','user'],['group','分組','people'],['chat','聊天','chat'],['tasks','分工','list']];
   const hasGroup = members().length>0;
@@ -1121,6 +1269,7 @@ function render() {
   renderChat(tab);
   renderTasks();
   paintPortraits();
+  showHint(pageHint(tab));
 }
 // 處理按鈕與測驗作答。
 document.addEventListener('click',function(event){
@@ -1173,7 +1322,22 @@ else if(action.startsWith('method-')){state.method=action.slice(7);}else if(acti
     state.step = 'B';
     window.scrollTo(0,0);
   }
-}save();render();});
+}else if(action==='view-simple'||action==='view-town'){setSimpleMode(action==='view-simple');window.scrollTo(0,0);}
+else if(action==='progress-open'||action==='progress-close'){try{sessionStorage.setItem('ga_progress',action==='progress-open'?'open':'closed');}catch{}renderStreetProgress();return;}
+else if(action==='simple-meeting'){state.meetingDone=true;}
+else if(action==='simple-deliver'){void runWork(deliverTasks).then(ok=>{if(ok)toast('已交付，組員會看到進度更新');});return;}
+save();render();});
+// 簡潔模式勾待辦，第一次完成一樣領金幣。
+document.addEventListener('change',function(event){
+  const input=event.target;if(input.dataset.simpleCheck===undefined)return;
+  const index=Number(input.dataset.simpleCheck),checked=input.checked,stage=state.currentStage;
+  const entry=stageGuide().groups.find(group=>group.steps.some(step=>step.index===index)),step=entry?.steps.find(item=>item.index===index);
+  if(!step)return;
+  input.disabled=true;
+  void runWork(()=>setStreetCheck(index,checked)).then(saved=>{
+    if(saved&&checked&&!step.checked)return window.Game.reward('todoChecked',stage+':'+entry.task.id+':'+entry.steps.indexOf(step),true);
+  }).catch(error=>toast(error.message)).finally(()=>{if(activeTab==='tasks')renderTasks();});
+});
 // 保存選單與待辦更新。
 document.addEventListener('change',function(event){const el=event.target;if(!el.dataset.task)return;const id=el.dataset.task,owner=storeUserId(el.value);void runWork(async()=>{await writeTask(id,{assignee_id:owner});state.error='';});});
 // 重設尚未準備的個人測驗，保留全班共用資料。
