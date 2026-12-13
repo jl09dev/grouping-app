@@ -23,7 +23,7 @@
       '<div class="street-hud"><div class="hud-player"><canvas width="24" height="24" aria-hidden="true"></canvas><div><strong data-player></strong></div></div>',
       '<div class="hud-chapter"><span><i class="coin" aria-hidden="true"></i> <strong data-coins></strong></span><span data-chapter></span></div></div>',
       '<div class="street-message pixel-panel" hidden><canvas width="16" height="16" aria-hidden="true"></canvas><div><strong data-speaker></strong><div data-line></div></div></div>',
-      '<div class="street-toolbar"><div class="inventory" aria-label="道具欄"></div><div class="street-tool-buttons"><button type="button" class="btn-secondary" data-street="summary">全組分工</button><button type="button" class="btn-secondary" data-street="help">求助</button></div></div>',
+      '<div class="street-toolbar"><div class="inventory" aria-label="道具欄"></div><div class="street-tool-buttons"><button type="button" class="btn-secondary" data-street="wardrobe">換裝屋</button><button type="button" class="btn-secondary" data-street="summary">全組分工</button><button type="button" class="btn-secondary" data-street="help">求助</button></div></div>',
       '<p class="street-keys" aria-hidden="true"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 或方向鍵移動・<kbd>空白鍵</kbd> 互動</p>',
       '<div class="street-controls"><div class="dpad" aria-label="方向鍵">',
       '<button class="btn-secondary" data-dir="up" aria-label="向上">▲</button><button class="btn-secondary" data-dir="left" aria-label="向左">◀</button>',
@@ -641,7 +641,6 @@
       const editing = event.target.closest?.('input,select,textarea');
       if (raw==='Escape') { if (panelType) closePanel(); else hideDialog(); return; }
       if (panelType || editing) return;
-      if(raw==='a'&&!event.repeat&&nearest()){event.preventDefault();interact();return;}
       if (dir) { event.preventDefault(); held.add(dir); if(!event.repeat)move(16); }
       if ((raw===' ' || raw==='Enter') && !event.repeat && !event.target.closest?.('button,a')) { event.preventDefault(); interact(); }
     }
@@ -669,6 +668,7 @@
       if (action==='help' && api.state().step==='B' && api.state().stage!==null && !handoff) openPanel('help');
       if (action?.startsWith('mood-')) { mood=action.slice(5);renderHelp(); }
       if (action==='summary' && api.state().step==='B' && !handoff) openPanel('summary');
+      if (action==='wardrobe' && !handoff) { savePosition(); location.hash='avatar'; }
       if (action==='review') api.toast('互評功能將在正式版開放');
       if (action==='meeting' && panelType==='todo') { api.meeting();renderTodos(); }
     }

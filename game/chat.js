@@ -32,6 +32,9 @@
     el.querySelector('.chat-roster').textContent = members.length + ' 位組員：' + members.map(member => member.name).join('、');
     const log = el.querySelector('.chat-log'), form = el.querySelector('form');
     const input = form.elements.namedItem('message'), status = el.querySelector('.chat-status');
+    const sendButton = form.querySelector('button');
+    // 歷史訊息載入前先鎖住送出，避免破冰後馬上送的第一則訊息沒送出去。
+    sendButton.disabled = true; sendButton.textContent = '載入中…';
 
     // 顯示操作錯誤，不留下未處理的非同步例外。
     function report(error) {
@@ -92,14 +95,16 @@
       if (!active) return;
       history.forEach(row => messages.set(row.id,row));
       renderLog();
+      // 歷史讀完就能送出，自己送的訊息會直接顯示，不必等即時連線建立。
+      ready = true;
+      sendButton.disabled = false; sendButton.textContent = '送出';
+      status.textContent = '';
       const cancel = await Store.subscribe('messages',{group_id:groupId},receive);
       if (!active) { cancel(); return; }
       cancelSubscription = cancel;
       const latest = await Store.list('messages',{group_id:groupId});
       if (!active) return;
       latest.forEach(row => receive({type:'insert',row}));
-      ready = true;
-      status.textContent = '';
     }
     // 只有全為假同學的組別，才排程原本依角色產生的回覆。
     function scheduleReply() {
@@ -117,14 +122,16 @@
       },1000+seed%1001);
       timers.add(timer);
     }
-    // 先保存訊息，再由發話者替不在聊天的真人組員寫通知。
-    async function send(text) {
+    // 先保存訊息，再由發話者替不在聊天的真人組員寫通知；訊息存好就先呼叫 onSaved 清空輸入框。
+    async function send(text, onSaved) {
       if (!text || !active || sending) return false;
       if (!ready) { status.textContent='訊息載入中，稍後再送出'; return false; }
       sending = true;
       try {
         const row = await Store.insert('messages',{group_id:groupId,user_id:user.id,text});
         receive({type:'insert',row});
+        status.textContent = '';
+        onSaved?.();
         // 訊息已成功送出，獎勵失敗另外提示，避免要求重送訊息。
         await game.reward('chatFirstMessage',null,true).catch(report);
         scheduleReply();
@@ -139,10 +146,11 @@
       event.preventDefault();
       const original = input.value, text = original.trim();
       if (!text) return;
-      if (await send(text)) {
+      // 送出失敗時保留文字，狀態列會顯示原因，可以再按一次重試。
+      await send(text, () => {
         if (input.value === original) input.value = '';
         if (active) input.focus();
-      }
+      });
     }
     form.addEventListener('submit',submit);
     window.addEventListener('ga:game',renderLog);

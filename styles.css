@@ -175,6 +175,8 @@ header { position:relative; }
 .inventory { display:flex; }
 .inventory > span { min-height:36px; display:inline-flex; align-items:center; gap:var(--s1); padding:0 var(--s2); border:2px solid var(--wood-dark); background:var(--paper); white-space:nowrap; }
 .street-keys { position:absolute; z-index:1; bottom:var(--s2); left:var(--s2); margin:0; padding:var(--s1) var(--s2); min-height:44px; display:flex; align-items:center; gap:2px; font-size:13px; background:color-mix(in srgb,var(--paper) 84%,transparent); box-shadow:var(--pixel-edge); pointer-events:none; }
+/* 窄螢幕放不下按鍵說明和工具列，只留工具列（上方提示已說明按鍵）。 */
+@media (max-width:640px) { .street-keys { display:none; } }
 .street-keys kbd { font:inherit; font-weight:700; min-width:20px; padding:0 var(--s1); text-align:center; border:2px solid var(--wood-dark); background:var(--paper); }
 .inventory > .selected { outline:2px solid var(--gold); }
 .street-controls { display:none; }
