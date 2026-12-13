@@ -1170,25 +1170,25 @@ function renderEntry() {
     <section class="login-hero"><p class="login-kicker">課堂分組小幫手</p><h2>做完角色測驗，找到能力互補的組員</h2><p>系統依測驗結果分組，再到像素小鎮一起認領任務、繳交進度。</p>
       <ol class="login-steps"><li><strong>1</strong>角色測驗</li><li><strong>2</strong>互補分組</li><li><strong>3</strong>小鎮分工</li></ol></section>
     <div class="card stack login-card"><h2>登入開始</h2>
-      <label>班級代碼（學生選填）<input id="entry-code" type="text" maxlength="6" autocomplete="off" placeholder="老師給的 6 碼代碼" value="${esc(sessionStorage.getItem('ga_pending_code')||'')}" ${flow.redirecting?'disabled':''}></label>
-      <button type="button" class="btn-primary google-signin" data-action="google" ${flow.redirecting?'disabled':''}>
+      ${window.CONFIG.ALLOW_GUEST===true?`<form data-flow="signin" class="stack"><h3>學生：用班級代碼加入</h3><p class="muted">不用 Google 帳號，填代碼和暱稱就能加入班級。</p><label>班級代碼<input id="entry-code" type="text" maxlength="6" autocomplete="off" placeholder="老師給的 6 碼代碼" value="${esc(sessionStorage.getItem('ga_pending_code')||'')}" ${flow.redirecting?'disabled':''}></label><label>暱稱<input id="display-name" type="text" autocomplete="nickname" ${flow.redirecting?'disabled':''}></label><button class="btn-primary" ${flow.redirecting?'disabled':''}>加入班級</button></form><p class="login-divider"><span>老師或想用 Google 帳號</span></p>`:`<label>班級代碼（學生選填）<input id="entry-code" type="text" maxlength="6" autocomplete="off" placeholder="老師給的 6 碼代碼" value="${esc(sessionStorage.getItem('ga_pending_code')||'')}" ${flow.redirecting?'disabled':''}></label>`}
+      <button type="button" class="${window.CONFIG.ALLOW_GUEST===true?'btn-secondary':'btn-primary'} google-signin" data-action="google" ${flow.redirecting?'disabled':''}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.6 12.2c0-.7-.1-1.4-.2-2.1H12v4h5.4c-.3 1.3-1 2.3-2 3-1 .7-2 1-3.4 1a6.1 6.1 0 1 1 0-12.2c1.5 0 2.8.5 3.8 1.5l3-3A10.3 10.3 0 1 0 12 22c5.9 0 9.6-4.1 9.6-9.8Z"/></svg>
       <span>${flow.redirecting?'正在跳轉到 Google⋯':'用 Google 帳號登入'}</span></button>
-      ${window.CONFIG.ALLOW_GUEST===true?`<p class="login-divider"><span>或</span></p><form data-flow="signin" class="stack"><h3>訪客登入（測試用）</h3><label>暱稱<input id="display-name" type="text" autocomplete="nickname" ${flow.redirecting?'disabled':''}></label><button class="btn-secondary" ${flow.redirecting?'disabled':''}>登入</button></form><form data-flow="test" class="stack"><h3>學生測試入口</h3><label>測試代碼<input id="test-code" type="text" maxlength="6" autocomplete="off" ${flow.redirecting?'disabled':''}></label><button class="btn-secondary" ${flow.redirecting?'disabled':''}>進入測試班級</button></form>`:''}</div>
+      ${window.CONFIG.ALLOW_GUEST===true?`<p class="login-divider"><span>先試玩看看</span></p><form data-flow="test" class="stack"><h3>學生測試入口</h3><label>測試代碼<input id="test-code" type="text" maxlength="6" autocomplete="off" ${flow.redirecting?'disabled':''}></label><button class="btn-secondary" ${flow.redirecting?'disabled':''}>進入測試班級</button></form>`:''}</div>
     <p class="muted login-foot">老師登入後選「建立班級」，把班級代碼給學生就能開始。</p></div>`; }
   else if (!classroom) {
     title = '班級首頁';
     if (flow.view === 'choose') {
       title='選擇班級';
-      html='<div class="stack">'+flow.classChoices.map(item=>`<button type="button" class="btn-secondary class-choice" data-class-id="${esc(item.id)}"><strong>${esc(item.name)}</strong><span>${item.teacher_id===flow.user.id?'老師':'學生'} · ${esc(item.code)}</span></button>`).join('')+button('建立或加入其他班級','flow-home','btn-ghost')+'</div>';
+      html='<div class="stack">'+flow.classChoices.map(item=>`<button type="button" class="btn-secondary class-choice" data-class-id="${esc(item.id)}"><strong>${esc(item.name)}</strong><span>${item.teacher_id===flow.user.id?'老師':'學生'} · ${esc(item.code)}</span></button>`).join('')+button('建立或加入其他班級','flow-home','btn-ghost')+switchIdentity()+'</div>';
     } else if (flow.view === 'create') {
       title='建立班級';
       html=`<form data-flow="create" class="card stack"><label>班級名稱<input id="class-name" type="text"></label><label>班級人數 N<input id="class-size" type="number" min="2" max="60" value="21"></label><label>組數 G<input id="group-count" type="number" min="1" max="60" value="4"></label><label class="todo"><input id="demo-fill" type="checkbox">用假同學補滿人數（demo）</label><button class="btn-primary">建立班級</button>${button('返回','flow-home','btn-ghost')}</form>`;
     } else if (flow.view === 'join') {
       title='加入班級';
       const pendingCode=sessionStorage.getItem('ga_pending_code')||'';sessionStorage.removeItem('ga_pending_code');
-      html=`<form data-flow="join" class="card stack"><label>班級代碼<input id="class-code" type="text" maxlength="6" autocomplete="off" value="${esc(pendingCode)}"></label><button class="btn-primary">加入班級</button>${button('返回','flow-home','btn-ghost')}</form>`;
-    } else html=`<div class="stack">${button('我是老師：建立班級','flow-create')}${button('我是學生：加入班級','flow-join','btn-secondary')}</div>`;
+      html=`<form data-flow="join" class="card stack"><label>班級代碼<input id="class-code" type="text" maxlength="6" autocomplete="off" value="${esc(pendingCode)}"></label><button class="btn-primary">加入班級</button>${button('返回','flow-home','btn-ghost')}</form>${switchIdentity()}`;
+    } else html=`<div class="stack">${button('我是老師：建立班級','flow-create')}${button('我是學生：加入班級','flow-join','btn-secondary')}${switchIdentity()}</div>`;
   } else {
     const count = flow.roster.filter(member => member.ready).length;
     title = classroom.status === 'grouping' ? '正在分組' : isTeacher() ? '班級準備狀態' : '等待分組';
@@ -1204,6 +1204,10 @@ function renderEntry() {
   document.querySelector('#title').textContent = title;
   el.innerHTML=html+`<p id="flow-error" class="error" role="alert">${esc(flow.error)}</p>`;
   return true;
+}
+// 還沒進班級時提示目前帳號，並提供登出換身分（老師帳號改用學生身分加入時用）。
+function switchIdentity() {
+  return `<p class="muted switch-identity">目前登入：${esc(flow.user?.display_name||flow.user?.email||'訪客')}</p>${button('登出，換一個身分','signout','btn-ghost')}`;
 }
 // 登入前填的班級代碼先暫存，登入後直接帶到加入班級。
 function savePendingCode() {
@@ -1227,6 +1231,8 @@ document.addEventListener('submit',function(event) {
       savePendingCode();
       await Store.signIn(document.querySelector('#display-name').value);
       await restoreFlow(true);
+      // 有填班級代碼就直接加入，不用再按一次。
+      if(!flow.classroom && flow.view==='join' && document.querySelector('#class-code')?.value) await joinClass();
     } else if (form.dataset.flow === 'test') await enterTestClass();
     else if (form.dataset.flow === 'create') await createClass();
     else await joinClass();
