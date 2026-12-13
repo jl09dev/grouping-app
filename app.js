@@ -47,6 +47,8 @@ const flow = {user:null, classroom:null, member:null, roster:[], profiles:[], gr
   view:'home', loaded:false, busy:false, redirecting:false, classChoices:[], error:'', subscriptions:[], generation:0};
 let state=initialState(), answerTimer, toastTimer;
 let taskDraft=null, taskErrors={}, restoringTasks=false;
+// 登入頁目前選的身分：學生、老師或測試，預設學生。
+let loginRole='student';
 // 保存目前資料。
 function save(){try{const {teamTasks,assignments,checks,currentStage,...view}=state;sessionStorage.setItem(viewKey(),JSON.stringify(view));}catch{toast('瀏覽器無法保存資料');}}
 // 畫面進度依使用者與班級隔離，正式資料一律經由 Store 保存。
@@ -1169,13 +1171,10 @@ function renderEntry() {
   else if (!flow.user) { title='互補分組'; html=`<div class="login">
     <section class="login-hero"><p class="login-kicker">課堂分組小幫手</p><h2>做完角色測驗，找到能力互補的組員</h2><p>系統依測驗結果分組，再到像素小鎮一起認領任務、繳交進度。</p>
       <ol class="login-steps"><li><strong>1</strong>角色測驗</li><li><strong>2</strong>互補分組</li><li><strong>3</strong>小鎮分工</li></ol></section>
-    <div class="card stack login-card"><h2>登入開始</h2>
-      ${window.CONFIG.ALLOW_GUEST===true?`<form data-flow="signin" class="stack"><h3>學生：用班級代碼加入</h3><p class="muted">不用 Google 帳號，填代碼和暱稱就能加入班級。</p><label>班級代碼<input id="entry-code" type="text" maxlength="6" autocomplete="off" placeholder="老師給的 6 碼代碼" value="${esc(sessionStorage.getItem('ga_pending_code')||'')}" ${flow.redirecting?'disabled':''}></label><label>暱稱<input id="display-name" type="text" autocomplete="nickname" ${flow.redirecting?'disabled':''}></label><button class="btn-primary" ${flow.redirecting?'disabled':''}>加入班級</button></form><p class="login-divider"><span>老師或想用 Google 帳號</span></p>`:`<label>班級代碼（學生選填）<input id="entry-code" type="text" maxlength="6" autocomplete="off" placeholder="老師給的 6 碼代碼" value="${esc(sessionStorage.getItem('ga_pending_code')||'')}" ${flow.redirecting?'disabled':''}></label>`}
-      <button type="button" class="${window.CONFIG.ALLOW_GUEST===true?'btn-secondary':'btn-primary'} google-signin" data-action="google" ${flow.redirecting?'disabled':''}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.6 12.2c0-.7-.1-1.4-.2-2.1H12v4h5.4c-.3 1.3-1 2.3-2 3-1 .7-2 1-3.4 1a6.1 6.1 0 1 1 0-12.2c1.5 0 2.8.5 3.8 1.5l3-3A10.3 10.3 0 1 0 12 22c5.9 0 9.6-4.1 9.6-9.8Z"/></svg>
-      <span>${flow.redirecting?'正在跳轉到 Google⋯':'用 Google 帳號登入'}</span></button>
-      ${window.CONFIG.ALLOW_GUEST===true?`<p class="login-divider"><span>先試玩看看</span></p><form data-flow="test" class="stack"><h3>學生測試入口</h3><label>測試代碼<input id="test-code" type="text" maxlength="6" autocomplete="off" ${flow.redirecting?'disabled':''}></label><button class="btn-secondary" ${flow.redirecting?'disabled':''}>進入測試班級</button></form>`:''}</div>
-    <p class="muted login-foot">老師登入後選「建立班級」，把班級代碼給學生就能開始。</p></div>`; }
+    ${window.CONFIG.ALLOW_GUEST===true?loginChooser():`<div class="card stack login-card"><h2>登入開始</h2>
+      <label>班級代碼（學生選填）<input id="entry-code" type="text" maxlength="6" autocomplete="off" placeholder="老師給的 6 碼代碼" value="${esc(sessionStorage.getItem('ga_pending_code')||'')}" ${flow.redirecting?'disabled':''}></label>
+      ${googleButton('btn-primary')}</div>
+    <p class="muted login-foot">老師登入後選「建立班級」，把班級代碼給學生就能開始。</p>`}</div>`; }
   else if (!classroom) {
     title = '班級首頁';
     if (flow.view === 'choose') {
@@ -1204,6 +1203,23 @@ function renderEntry() {
   document.querySelector('#title').textContent = title;
   el.innerHTML=html+`<p id="flow-error" class="error" role="alert">${esc(flow.error)}</p>`;
   return true;
+}
+// Google 登入按鈕，老師分頁和學生分頁共用。
+function googleButton(cls) {
+  return `<button type="button" class="${cls} google-signin" data-action="google" ${flow.redirecting?'disabled':''}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.6 12.2c0-.7-.1-1.4-.2-2.1H12v4h5.4c-.3 1.3-1 2.3-2 3-1 .7-2 1-3.4 1a6.1 6.1 0 1 1 0-12.2c1.5 0 2.8.5 3.8 1.5l3-3A10.3 10.3 0 1 0 12 22c5.9 0 9.6-4.1 9.6-9.8Z"/></svg>
+      <span>${flow.redirecting?'正在跳轉到 Google⋯':'用 Google 帳號登入'}</span></button>`;
+}
+// 登入頁分成老師、學生、測試三個入口，一次只顯示選到的那一個。
+function loginChooser() {
+  const off=flow.redirecting?'disabled':'';
+  const roles=[['student','學生登入','用班級代碼'],['teacher','老師登入','建立班級'],['test','測試登入','demo 試玩']];
+  const tabs=roles.map(([id,label,hint])=>`<button type="button" role="tab" class="login-role" aria-selected="${loginRole===id}" data-action="login-role-${id}"><strong>${label}</strong><span>${hint}</span></button>`).join('');
+  let panel;
+  if(loginRole==='teacher')panel=`<div class="stack"><h3>老師登入</h3><p class="muted">用 Google 帳號登入，登入後選「建立班級」，把 6 碼班級代碼給學生。</p>${googleButton('btn-primary')}</div>`;
+  else if(loginRole==='test')panel=`<form data-flow="test" class="stack"><h3>測試登入</h3><p class="muted">給 demo 和試玩用，輸入測試代碼會進到一個有假同學的測試班級。</p><label>測試代碼<input id="test-code" type="text" maxlength="6" autocomplete="off" ${off}></label><button class="btn-primary" ${off}>進入測試班級</button></form>`;
+  else panel=`<form data-flow="signin" class="stack"><h3>學生登入</h3><p class="muted">填老師給的班級代碼和暱稱就能加入，不用 Google 帳號。</p><label>班級代碼<input id="entry-code" type="text" maxlength="6" autocomplete="off" placeholder="老師給的 6 碼代碼" value="${esc(sessionStorage.getItem('ga_pending_code')||'')}" ${off}></label><label>暱稱<input id="display-name" type="text" autocomplete="nickname" ${off}></label><button class="btn-primary" ${off}>加入班級</button></form><p class="login-divider"><span>想用 Google 帳號也可以</span></p>${googleButton('btn-secondary')}`;
+  return `<div class="card stack login-card"><h2>選擇登入身分</h2><div class="login-roles" role="tablist" aria-label="登入身分">${tabs}</div>${panel}</div>`;
 }
 // 還沒進班級時提示目前帳號，並提供登出換身分（老師帳號改用學生身分加入時用）。
 function switchIdentity() {
@@ -1317,6 +1333,7 @@ function render() {
 document.addEventListener('click',function(event){
 const action=event.target.closest('[data-action]')?.dataset.action;
 if(action==='google'){event.preventDefault();savePendingCode();if(!flow.redirecting)void runFlow(loginWithGoogle);return;}
+if(action?.startsWith('login-role-')){loginRole=action.slice(11);render();return;}
 const classId=event.target.closest('[data-class-id]')?.dataset.classId;
 if(classId){void runFlow(()=>selectClass(classId));return;}
 if(action==='choose-class'){void runFlow(async()=>{await quizQueue;await workOperations.catch(()=>{});await window.Game.idle();leaveClassView();flow.view='choose';location.hash='';render();});return;}
