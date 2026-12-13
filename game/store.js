@@ -420,9 +420,15 @@
         try { Promise.resolve(callback({type, row})).catch(() => {}); } catch (_) {}
       });
       await new Promise((resolve, reject) => {
+        // 連線卡住時最多等 12 秒就回報錯誤，避免入口一直停在「正在建立」。
+        const timer = setTimeout(() => {
+          client.removeChannel(channel);
+          reject(new Error('即時同步連線逾時，請再試一次'));
+        }, 12000);
         channel.subscribe((status, error) => {
-          if (status === 'SUBSCRIBED') resolve();
-          else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          if (status === 'SUBSCRIBED') { clearTimeout(timer); resolve(); }
+          else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+            clearTimeout(timer);
             client.removeChannel(channel);
             reject(new Error('即時同步連線失敗：' + (error?.message || status)));
           }

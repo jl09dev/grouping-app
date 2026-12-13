@@ -52,7 +52,7 @@ function save(){try{const {teamTasks,assignments,checks,currentStage,...view}=st
 // 畫面進度依使用者與班級隔離，正式資料一律經由 Store 保存。
 function viewKey(){return `ga_view_${flow.user?.id || 'guest'}_${flow.classroom?.id || 'home'}`;}
 // 顯示兩秒提示。
-function toast(message){const el=document.querySelector('#toast');el.textContent=message;el.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.hidden=true,2000);}
+function toast(message,ms=2000){const el=document.querySelector('#toast');el.textContent=message;el.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.hidden=true,ms);}
 // 建立文字按鈕。
 function button(text,action,style='btn-primary'){return `<button class="${style}" data-action="${action}">${text}</button>`;}
 // 顯示角色標籤。
@@ -125,6 +125,16 @@ function stageGuide() {
   }))}));
   const total=groups.reduce((sum,group)=>sum+group.steps.length,0);
   return {groups,total,completed:groups.reduce((sum,group)=>sum+group.steps.filter(step=>step.checked).length,0)};
+}
+// 列出目前階段誰已繳交、誰還沒交（一個人負責多項時要全部交完才算）。
+function submitStatus() {
+  const group=members(),owners=new Map();
+  (state.teamTasks||[]).filter(task=>task.stage===state.currentStage&&state.assignments[task.id]).forEach(task=>{
+    const id=state.assignments[task.id];owners.set(id,(owners.get(id)??true)&&!!task.delivered_at);
+  });
+  const name=id=>id==='me'?'你':group.find(member=>member.id===id)?.name||'組員';
+  const done=[...owners].filter(([,ok])=>ok).map(([id])=>name(id)),waiting=[...owners].filter(([,ok])=>!ok).map(([id])=>name(id));
+  return {done,waiting,text:`已交 ${done.length} / ${owners.size} 人`+(waiting.length?`・還在等 ${waiting.join('、')}`:'・全組交齊')};
 }
 // 依任務順序列出當階段的負責人。
 function stageOwners(stageId, group) {
@@ -349,6 +359,7 @@ async function setStreetCheck(index,checked) {
     try{await Store.insert('todo_checks',{id,task_id:step.taskId,step_index:step.stepIndex,checked_by:flow.user.id,checked_at:new Date().toISOString()});}
     catch(error){if(!await Store.get('todo_checks',id))throw error;}
   }else await Store.remove('todo_checks',id);
+  if(checked&&task.assignee_id?.startsWith('fake-'))await deliverFakeTask(task);
   await refreshWork();return true;
 }
 // 讀取這位使用者有沒有選簡潔模式，預設是小鎮。
@@ -389,11 +400,11 @@ function simpleTasks(){
     current=`<article class="card simple-card"><h2>專案完成了</h2><p>所有階段都已交付，辛苦了。</p></article>`;
   }else{
     const {groups,total,completed}=stageGuide(),{goal,deliverable,meeting}=window.STAGE_GUIDES[state.currentStage];
-    const canDeliver=groups.some(({task})=>!task.delivered_at&&(state.assignments[task.id]==='me'||String(state.assignments[task.id]).startsWith('fake-')));
+    const canDeliver=groups.some(({task})=>!task.delivered_at&&state.assignments[task.id]==='me');
     current=`<article class="card simple-card"><small>目前階段 ${stageIndex+1} / ${stages.length}</small><h2>${esc(stages[stageIndex].name)}</h2>
-      <dl class="simple-facts"><dt>目標</dt><dd>${esc(goal)}</dd><dt>要交接的成果</dt><dd>${esc(deliverable)}</dd><dt>待辦進度</dt><dd>${completed} / ${total}</dd></dl>
+      <dl class="simple-facts"><dt>目標</dt><dd>${esc(goal)}</dd><dt>要交接的成果</dt><dd>${esc(deliverable)}</dd><dt>待辦進度</dt><dd>${completed} / ${total}</dd><dt>繳交狀況</dt><dd>${esc(submitStatus().text)}</dd></dl>
       ${groups.map(({task,steps})=>{const owner=state.assignments[task.id],canCheck=owner==='me'||String(owner).startsWith('fake-');return `<section class="simple-task"><h3>${esc(task.name)}</h3><p class="muted">負責人：${esc(ownerName(owner))}${task.delivered_at?'・已交付':canCheck?'':'・只有負責人能勾'}</p>${steps.map(step=>`<label class="todo"><input type="checkbox" data-simple-check="${step.index}" ${step.checked?'checked':''} ${task.delivered_at||!canCheck?'disabled':''}><span>${esc(step.text)}</span></label>`).join('')}</section>`;}).join('')}
-      ${canDeliver?button('交付這階段的任務','simple-deliver'):'<p class="muted">這階段沒有等你交付的任務。</p>'}
+      ${canDeliver?button('繳交我的任務','simple-deliver'):'<p class="muted">這階段沒有等你繳交的任務。</p>'}
       <h3 class="section-gap">建議的短會</h3><p>${esc(meeting)}</p>${button(state.meetingDone?'已開會 ✓':'已開完會','simple-meeting','btn-secondary')}</article>`;
   }
   const progress=`<article class="card simple-card"><h2>專案進度</h2><ol class="simple-stages">${stages.map((s,i)=>{const status=state.currentStage===null||i<stageIndex?'已完成':i===stageIndex?'進行中':'未開始';return `<li class="${i===stageIndex?'current':''}"><strong>${esc(s.name)}</strong><span>${esc(stageOwners(s.id,group)||'未認領')} <span class="simple-badge ${status==='進行中'?'is-active':status==='已完成'?'is-done':''}">${status}</span></span></li>`;}).join('')}</ol></article>`;
@@ -424,7 +435,7 @@ function streetProgressLines(){
   }
   if(state.currentStage===null)return {short:'完成',lines:[['全組','專案完成了'],['下一步','可以去遊戲機或換裝屋逛逛']]};
   const index=stages.findIndex(s=>s.id===state.currentStage),{groups,total,completed}=stageGuide();
-  const lines=[['全組',`這章待辦完成 ${completed} / ${total}`]];
+  const lines=[['全組',`這章待辦完成 ${completed} / ${total}`],['繳交',submitStatus().text]];
   const mine=groups.filter(g=>state.assignments[g.task.id]==='me');
   if(!mine.length){
     const later=stages.slice(index+1).find(s=>state.teamTasks.some(t=>t.stage===s.id&&state.assignments[t.id]==='me'));
@@ -581,28 +592,50 @@ function runWork(action){
   workOperations=operation;
   return operation.catch(error=>{toast(error.message);return false;});
 }
-// 交付箱只交付本人或假同學已勾完全部步驟的任務。
+// 每個人只繳交自己勾完全部步驟的任務；全組都交了才進下一階段。
 async function deliverTasks(){
   const groupId=work.groupId,user={...flow.user};
+  toast('正在繳交…');
   const [group,tasks,checks]=await Promise.all([Store.get('groups',groupId),Store.list('tasks',{group_id:groupId}),Store.list('todo_checks')]);
   const current=tasks.filter(task=>task.stage===group.current_stage);
-  const candidates=current.filter(task=>!task.delivered_at&&(task.assignee_id===user.id||task.assignee_id?.startsWith('fake-')));
-  if(!candidates.length){toast('這階段沒有等待你交付的任務');return false;}
+  const candidates=current.filter(task=>!task.delivered_at&&task.assignee_id===user.id);
+  if(!candidates.length){toast('這階段沒有等你繳交的任務・'+submitStatus().text,3500);return false;}
   const completed=candidates.filter(task=>task.steps.every((_,index)=>checks.some(check=>check.task_id===task.id&&check.step_index===index)));
-  if(!completed.length)throw new Error('還有待辦沒完成，完成任務的所有步驟後才能交付');
+  if(!completed.length)throw new Error('還有待辦沒完成，完成任務的所有步驟後才能繳交');
+  let coins=0;
   for(const task of completed){
-    if(await Store.updateIf('tasks',task.id,{delivered_at:null},{delivered_at:new Date().toISOString()})&&task.assignee_id===user.id)await window.Game.reward('taskDelivered',groupId+':'+task.id,true).catch(showFlowError);
+    if(await Store.updateIf('tasks',task.id,{delivered_at:null},{delivered_at:new Date().toISOString()}))coins+=await window.Game.reward('taskDelivered',groupId+':'+task.id,true).catch(error=>{showFlowError(error);return 0;})||0;
   }
+  const advanced=await advanceStage(groupId,group,user);
+  await refreshWork();
+  const {waiting}=submitStatus();
+  toast('已繳交'+(coins?`，+${coins} 金幣`:'')+'！'+(advanced?'全組都交了，進入下一階段':waiting.length?`還在等 ${waiting.join('、')} 繳交`:''),4000);
+}
+// 假同學勾完自己任務的全部待辦，就像真人一樣自己繳交。
+async function deliverFakeTask(task){
+  const groupId=work.groupId,user={...flow.user};
+  const checks=await Store.list('todo_checks',{task_id:task.id});
+  if(!task.steps.every((_,index)=>checks.some(check=>check.step_index===index)))return;
+  if(!await Store.updateIf('tasks',task.id,{delivered_at:null},{delivered_at:new Date().toISOString()}))return;
+  const name=members().find(member=>member.id===task.assignee_id)?.name||'組員';
+  const advanced=await advanceStage(groupId,await Store.get('groups',groupId),user);
+  toast(`${name} 勾完待辦，已繳交「${task.name}」`+(advanced?'！全組都交了，進入下一階段':''),3500);
+}
+// 目前階段的任務全部繳交後才換下一階段，並通知下一棒。
+async function advanceStage(groupId,group,user){
   const updated=await Store.list('tasks',{group_id:groupId});
-  if(current.length&&updated.filter(task=>task.stage===group.current_stage).every(task=>task.delivered_at)){
+  const current=updated.filter(task=>task.stage===group.current_stage);
+  if(current.length&&current.every(task=>task.delivered_at)){
     const index=stages.findIndex(stage=>stage.id===group.current_stage),next=stages[index+1];
     const nextId=next?.id || 'completed',form=window.MASCOT.forms[Math.min(index+1,stages.length-1)].id;
     if(await Store.updateIf('groups',groupId,{current_stage:group.current_stage},{current_stage:nextId,mascot_form:form})){
       await window.Game.reward('stageHandoff',groupId+':'+group.current_stage,true).catch(showFlowError);
       const recipients=new Set(updated.filter(task=>task.stage===nextId&&task.assignee_id&&!task.assignee_id.startsWith('fake-')).map(task=>task.assignee_id));
       for(const recipient of recipients)await Store.insert('notifications',{id:'handoff:'+groupId+':'+group.current_stage+':'+recipient,user_id:recipient,type:'handoff',text:user.display_name+' 把接力棒交給你了！現在是'+next.name+'階段',read:false});
+      return true;
     }
   }
+  return false;
 }
 let closeAvatarEditor;
 let activeTab;
@@ -640,6 +673,7 @@ function renderChat(tab) {
     }));
     closeChat = window.mountChat(el,chatMembers,{groupId,user,
       onMessage:row => notifyChatMessage(row,user), onError:error => toast(error.message)});
+    if (typeof window.mountIcebreaker === 'function') el.querySelector('.chat-head')?.insertAdjacentHTML('beforeend','<button type="button" class="btn-secondary icebreaker-replay" data-action="icebreaker-replay">再玩一次破冰</button>');
     void markChatRead().catch(showFlowError);
   }
 }
@@ -1007,6 +1041,7 @@ async function enterTestClass() {
   const submit = document.querySelector('[data-flow="test"] button');
   submit.disabled = true; submit.textContent = '正在建立測試班級⋯';
   try { await createTestClass(mode); }
+  catch (error) { throw new Error('建立測試班級失敗：'+(error.message || '未知錯誤')+'。可以再按一次「進入測試班級」重試'); }
   finally { if (submit.isConnected) { submit.disabled = false; submit.textContent = '進入測試班級'; } }
 }
 // 先以自己為老師建班，加入自己與已準備的假同學，最後把老師換成虛擬帳號，自己就只是學生。
@@ -1029,6 +1064,7 @@ async function createTestClass(mode) {
   // 交給一般流程恢復班級；TEST 模式在自己按「準備分組」後人數到齊，就會自動分組。
   sessionStorage.setItem('ga_active_class_'+flow.user.id, classroom.id);
   await restoreFlow();
+  if (flow.classroom?.id !== classroom.id) throw new Error('班級已建立但沒有成功打開');
 }
 // 以班級代碼加入，重複加入同班時沿用原本的成員資料。
 async function joinClass() {
@@ -1239,7 +1275,7 @@ function pageHint(tab) {
     if (simpleMode()) {
       if (state.step === 'A') return '在下面認領任務，全組都認領好後按最下面的「開始專案」。';
       if (finished) return '專案完成了！想回小鎮看看可以按上面的「小鎮模式」。';
-      return '勾完你負責的待辦，再按「交付這階段的任務」。想回小鎮可以按上面的「小鎮模式」。';
+      return '勾完你負責的待辦，再按「繳交我的任務」。想回小鎮可以按上面的「小鎮模式」。';
     }
     const move = touch ? '用畫面上的方向鈕' : '用方向鍵或 WASD ';
     const act = touch ? '按 A ' : '按空白鍵';
@@ -1288,7 +1324,8 @@ if(action==='signout'){
     stopIcebreaker();
     stopNotifications();
     stopWork();
-    await Store.signOut();unsubscribeClass();window.Game.stop();
+    try{await Store.signOut();}catch(error){console.warn(error);}
+    unsubscribeClass();window.Game.stop();
     flow.user=null;flow.classroom=null;flow.member=null;flow.roster=[];flow.groupRows=[];flow.classChoices=[];flow.redirecting=false;flow.view='home';
     state=initialState();resetTaskEditor();location.hash='';render();});return;
 }
@@ -1325,9 +1362,10 @@ else if(action.startsWith('method-')){state.method=action.slice(7);}else if(acti
 }else if(action==='view-simple'||action==='view-town'){setSimpleMode(action==='view-simple');window.scrollTo(0,0);}
 else if(action==='progress-open'||action==='progress-close'){try{sessionStorage.setItem('ga_progress',action==='progress-open'?'open':'closed');}catch{}renderStreetProgress();return;}
 else if(action==='simple-meeting'){state.meetingDone=true;}
-else if(action==='simple-deliver'){void runWork(deliverTasks).then(ok=>{if(ok)toast('已交付，組員會看到進度更新');});return;}
+else if(action==='simple-deliver'){void runWork(deliverTasks);return;}
+else if(action==='icebreaker-replay'){window.Game.get().icebreakerDone=false;window.Game.save();if(closeChat){closeChat();closeChat=null;}render();return;}
 save();render();});
-// 簡潔模式勾待辦，第一次完成一樣領金幣。
+// 簡潔模式勾待辦，第一次完成一樣領金幣和 1 份飼料（回小鎮可以餵吉祥物）。
 document.addEventListener('change',function(event){
   const input=event.target;if(input.dataset.simpleCheck===undefined)return;
   const index=Number(input.dataset.simpleCheck),checked=input.checked,stage=state.currentStage;
@@ -1335,7 +1373,7 @@ document.addEventListener('change',function(event){
   if(!step)return;
   input.disabled=true;
   void runWork(()=>setStreetCheck(index,checked)).then(saved=>{
-    if(saved&&checked&&!step.checked)return window.Game.reward('todoChecked',stage+':'+entry.task.id+':'+entry.steps.indexOf(step),true);
+    if(saved&&checked&&!step.checked)return window.Game.reward('todoChecked',stage+':'+entry.task.id+':'+entry.steps.indexOf(step),true).then(amount=>{if(!amount)return;const game=window.Game.get();game.street??={food:0,hunger:0,mood:65,delivered:{}};game.street.food++;window.Game.save();});
   }).catch(error=>toast(error.message)).finally(()=>{if(activeTab==='tasks')renderTasks();});
 });
 // 保存選單與待辦更新。

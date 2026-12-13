@@ -115,6 +115,7 @@ canvas { image-rendering:pixelated; }
 .chat-page { display:flex; flex-direction:column; height:calc(100vh - 260px); min-height:360px; background:var(--paper); border:4px solid var(--ink); }
 .chat-head { padding:var(--s2) var(--s3); color:var(--ink); background:var(--paper-dark); border-bottom:2px solid var(--wood-dark); border-top:0; }
 .chat-head h2 { margin:0; }
+.chat-head .icebreaker-replay { margin-top:var(--s1); padding:4px 10px; font-size:13px; }
 .chat-roster { margin:0; font-size:12px; }
 .chat-log { flex:1; display:flex; flex-direction:column; gap:2px; padding:var(--s3); overflow-y:auto; }
 .chat-entry { display:flex; align-items:flex-start; gap:var(--s2); min-width:0; }

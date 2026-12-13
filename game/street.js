@@ -297,12 +297,12 @@
       const doorY = 93;
       const amenities=[{x:spot.arcade.x,y:spot.arcade.y,kind:'arcade',label:'遊戲機',sign:'遊戲機',top:spot.arcade.y-46},
         {x:spot.wardrobe.x+spot.wardrobe.w/2,y:doorY,kind:'shop',label:'換裝屋',sign:'換裝屋・寵物零食',top:57}];
-      if (api.state().step === 'A') return amenities.concat([{x:spot.board.x,y:spot.board.y,kind:'setup',label:'任務告示牌',sign:'任務告示牌・認領',top:spot.board.y-48},{x:pet.x,y:pet.y,kind:'pet',label:'餵吉祥物'}]);
+      if (api.state().step === 'A') return amenities.concat([{x:spot.board.x,y:spot.board.y,kind:'setup',label:'任務告示牌',sign:'任務告示牌・認領',top:spot.board.y-48},{x:pet.x,y:pet.y,kind:'pet',label:'餵吉祥物',reach:34}]);
       if (api.state().stage === null) return amenities;
       return amenities.concat([
         {x:spot.board.x,y:spot.board.y,kind:'todo',label:'任務告示牌',sign:'任務告示牌・待辦',top:spot.board.y-48},
         {x:spot.submit.x+spot.submit.w/2,y:doorY,kind:'submit',label:'繳交處',sign:'繳交處',top:57},
-        {x:pet.x,y:pet.y,kind:'pet',label:'餵吉祥物'}
+        {x:pet.x,y:pet.y,kind:'pet',label:'餵吉祥物',reach:34}
       ]);
     }
 
@@ -319,7 +319,7 @@
         const slot = counts.get(zone) ?? 0;
         counts.set(zone,slot+1);
         const beat = now/1000+i;
-        return [{kind:'npc',member,label:member.name,x:zone*zoneWidth+116+slot*44+Math.sin(beat)*5,y:117+(slot%3)*10,face:Math.cos(beat)>0?'right':'left'}];
+        return [{kind:'npc',member,label:member.name,x:zone*zoneWidth+116+slot*44+Math.sin(beat)*5,y:139+(slot%2)*8,face:Math.cos(beat)>0?'right':'left'}];
       });
     }
 
@@ -346,16 +346,18 @@
       }
     }
 
-    // 只挑選玩家能碰到的最近互動點。
+    // 只挑選玩家能碰到的最近互動點；建築和吉祥物優先，附近沒有才找組員對話，組員不會擋住門口。
     function nearest() {
-      const candidates = points().concat(api.state().step==='B' && api.state().stage!==null ? actors() : []);
-      let best = null, distance = 25;
-      for (const point of candidates) {
-        if (Math.floor(point.x/zoneWidth)!==chapter()) continue;
-        const difference = Math.hypot(point.x-position.x,point.y-position.y);
-        if (difference < distance) { best=point; distance=difference; }
-      }
-      return best;
+      const reach = candidates => {
+        let best = null, distance = Infinity;
+        for (const point of candidates) {
+          if (Math.floor(point.x/zoneWidth)!==chapter()) continue;
+          const difference = Math.hypot(point.x-position.x,point.y-position.y);
+          if (difference < (point.reach || 25) && difference < distance) { best=point; distance=difference; }
+        }
+        return best;
+      };
+      return reach(points()) || (api.state().step==='B' && api.state().stage!==null ? reach(actors()) : null);
     }
 
     // 更新 HUD、貨幣和飼料格。
