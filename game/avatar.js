@@ -15088,7 +15088,7 @@
     const portraitSelect=document.createElement('select');portraitSelect.dataset.rolePortrait='';
     portraitSelect.add(new Option('目前造型',''));
     for(const [id,item] of Object.entries(rolePortraits)) {
-      portraitSelect.add(new Option(item.name,id));
+      portraitSelect.add(new Option((window.ROLES||[]).find(role=>role.id===id)?.name || item.name,id));
       for (const item of items) {
         if (item.slot === 'outfit' && item.lookRole === id) portraitSelect.add(new Option(item.name, item.id));
       }
