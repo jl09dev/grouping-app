@@ -299,7 +299,7 @@ function stopIcebreaker(){
   icebreaker=null;
   previous?.close?.();
 }
-// 首次進入分工時等待選配的破冰遊戲，完成紀錄交給 Game 保存。
+// 第一次打開聊天時先玩選配的破冰遊戲，完成紀錄交給 Game 保存，玩完換成一般聊天頁。
 function showIcebreaker(el,group){
   if(window.Game.get().icebreakerDone || typeof window.mountIcebreaker!=='function')return false;
   if(icebreaker)return true;
@@ -312,7 +312,7 @@ function showIcebreaker(el,group){
       window.Game.get().icebreakerDone=true;
       window.Game.save();
       stopIcebreaker();
-      renderTasks();
+      render();
     });
     if(typeof close==='function'){
       if(icebreaker===session)session.close=close;
@@ -320,7 +320,7 @@ function showIcebreaker(el,group){
     }
   }catch(error){
     stopIcebreaker();
-    el.textContent='破冰遊戲暫時無法開啟，重新進入分工後再試';
+    el.textContent='破冰遊戲暫時無法開啟，重新打開聊天後再試';
     toast(error.message);
   }
   return true;
@@ -443,7 +443,6 @@ function renderTasks(){
   const el=document.querySelector('#tasks'),group=members();
   if(activeTab!=='tasks'||!group.length){
     if(street){street.unmount();street=null;}
-    stopIcebreaker();
     stopWork();
     renderViewSwitch(false);
     if(activeTab==='tasks')el.innerHTML=empty('分組完成後，就能開始分工','去分組','group','list');
@@ -624,6 +623,7 @@ function renderChat(tab) {
   const el = document.querySelector('#chat');
   publishChatPresence(tab);
   if (tab !== 'chat') {
+    stopIcebreaker();
     if (closeChat) closeChat();
     closeChat = null;
     return;
@@ -631,7 +631,7 @@ function renderChat(tab) {
   const group = members();
   if (!group.length) {
     el.innerHTML = empty('分組完成後，就能跟組員聊天','去分組','group','people');
-  } else if (!closeChat) {
+  } else if (!closeChat && !showIcebreaker(el,group)) {
     el.dataset.groupNumber = state.groups.indexOf(group)+1;
     const groupId = flow.member.group_id, user = {...flow.user};
     const chatMembers = flow.roster.filter(member => member.group_id === groupId).map(member => ({
@@ -1231,8 +1231,8 @@ function pageHint(tab) {
     if (state.result) return flow.member?.ready ? '' : '看完你的角色後，按下面的「準備分組」。';
     return state.quizStarted ? '點最像你的選項，會自動跳到下一題。' : '按「開始測驗」，回答 12 題就知道你的團隊角色。';
   }
-  if (tab === 'group') return members().length ? '看看組員和推薦的分工方式，好了按最下面的「開始組隊」。' : '';
-  if (tab === 'chat') return '在下面輸入訊息跟組員打招呼，聊完按下方「分工」繼續。';
+  if (tab === 'group') return members().length ? (window.Game.get().icebreakerDone || typeof window.mountIcebreaker !== 'function' ? '看看組員和推薦的分工方式，好了按最下面的「開始組隊」。' : '看看組員和推薦的分工方式；按下方「聊天」可以先玩 30 秒破冰認識大家。') : '';
+  if (tab === 'chat') return icebreaker ? '先玩 30 秒破冰問答認識組員，玩完會直接進入聊天。' : '在下面輸入訊息跟組員打招呼，聊完按下方「分工」繼續。';
   if (tab === 'avatar') return '選好膚色、髮型和衣服，可以在下面小地圖試走，好了按「完成，進入街道」。';
   if (tab === 'tasks' && members().length) {
     const finished = state.teamTasks?.length && state.teamTasks.every(task => task.delivered_at);
