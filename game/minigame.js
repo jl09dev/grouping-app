@@ -94,6 +94,69 @@
       ],
       goal: 0.3,
       hint: '熔漿、冰水、閘門、最後才是大魔王頭上的課本。'
+    },
+    {
+      id: 4,
+      title: '第四關：冰水泡咖啡',
+      intro: '咖啡太少，不夠你喝飽。右上那桶冰水倒進咖啡裡，可以一起泡成咖啡。',
+      walls: [[25, 2, 25, 7], [26, 12, 36, 12], [12, 8, 12, 27], [25, 12, 25, 19]],
+      liquids: [[WATER, 26, 3, 36, 11], [COFFEE, 13, 8, 24, 11]],
+      pins: [
+        { id: 1, axis: 'v', at: 25, from: 8, to: 11, pull: 'up' },
+        { id: 2, axis: 'h', at: 12, from: 13, to: 24, pull: 'left' },
+        { id: 3, axis: 'v', at: 25, from: 20, to: 27, pull: 'down' },
+        { id: 4, axis: 'h', at: 17, from: 26, to: 36, pull: 'right' }
+      ],
+      books: [{ c: 29, r: 14, w: 4, h: 3 }],
+      monsters: [{ c: 30, r: 25, kind: 'homework' }],
+      humans: [{ c: 17, r: 25, who: 'me' }],
+      goal: 1.2,
+      mix: true,
+      hint: '先把冰水倒進咖啡桶泡開，再放咖啡下來。課本壓住怪物就好，下面那扇門不用開。'
+    },
+    {
+      id: 5,
+      title: '第五關：樓上的我',
+      intro: '你被困在左上的平台，作業怪物在樓下等著。冰水、熔漿、咖啡排成一排。',
+      walls: [[10, 2, 10, 11], [11, 2, 11, 9], [17, 2, 17, 9], [18, 5, 18, 9], [25, 5, 25, 9], [26, 5, 26, 11]],
+      liquids: [[WATER, 12, 3, 16, 8], [LAVA, 19, 6, 24, 8], [COFFEE, 27, 6, 36, 10]],
+      pins: [
+        { id: 1, axis: 'h', at: 11, from: 3, to: 9, pull: 'left' },
+        { id: 2, axis: 'h', at: 9, from: 12, to: 16, pull: 'right', ring: 17 },
+        { id: 3, axis: 'h', at: 9, from: 19, to: 24, pull: 'right', ring: 25 },
+        { id: 4, axis: 'h', at: 11, from: 27, to: 36, pull: 'right' }
+      ],
+      books: [],
+      monsters: [{ c: 20, r: 25, kind: 'homework' }],
+      humans: [{ c: 5, r: 8, who: 'me' }],
+      goal: 0.3,
+      hint: '先放冰水鋪在地上，再倒熔漿燒掉怪物順便冷卻成石頭，然後才放你下來，最後放咖啡。'
+    },
+    {
+      id: 6,
+      title: '第六關：期末總決戰',
+      intro: '五根插銷、兩隻怪物、咖啡又不夠。你和組員要撐到最後一關。',
+      walls: [[12, 2, 12, 19], [13, 5, 13, 10], [20, 2, 20, 4], [20, 10, 25, 10], [26, 2, 26, 27], [28, 2, 28, 7]],
+      liquids: [[COFFEE, 14, 6, 19, 9], [WATER, 21, 3, 25, 9], [LAVA, 29, 4, 36, 6]],
+      pins: [
+        { id: 1, axis: 'v', at: 12, from: 20, to: 27, pull: 'up' },
+        { id: 2, axis: 'h', at: 15, from: 13, to: 25, pull: 'right', ring: 26 },
+        { id: 3, axis: 'h', at: 7, from: 29, to: 36, pull: 'right' },
+        { id: 4, axis: 'v', at: 20, from: 5, to: 9, pull: 'up' },
+        { id: 5, axis: 'h', at: 10, from: 14, to: 19, pull: 'left', ring: 13 }
+      ],
+      books: [{ c: 17, r: 12, w: 4, h: 3 }],
+      monsters: [
+        { c: 18, r: 25, kind: 'homework' },
+        { c: 31, r: 24, kind: 'boss' }
+      ],
+      humans: [
+        { c: 4, r: 25, who: 'me' },
+        { c: 8, r: 25, who: 'mate' }
+      ],
+      goal: 1.2,
+      mix: true,
+      hint: '熔漿燒大魔王、課本壓作業怪物、冰水泡進咖啡再放下來，左邊的閘門留到最後。'
     }
   ];
 
@@ -511,6 +574,18 @@
     return count;
   }
 
+  // 可以泡成咖啡的冰水量：只有標記 mix 的關卡、且還有咖啡時才算。
+  function mixableWater(world) {
+    if (!world.def.mix) return 0;
+    let coffee = 0;
+    let water = 0;
+    for (let i = 0; i < world.grid.length; i++) {
+      if (world.grid[i] === COFFEE) coffee++;
+      else if (world.grid[i] === WATER) water++;
+    }
+    return coffee ? water : 0;
+  }
+
   // 推進整個世界一個時間步，並判定輸贏。
   function stepWorld(world) {
     if (world.result) {
@@ -544,7 +619,7 @@
       finish(world, 'won', 'all-safe');
       return;
     }
-    if (world.quiet >= 40 && world.drank + coffeeLeft(world) < world.coffeeGoal) {
+    if (world.quiet >= 40 && world.drank + coffeeLeft(world) + mixableWater(world) < world.coffeeGoal) {
       finish(world, 'lost', 'no-coffee');
       return;
     }
@@ -599,7 +674,10 @@
   const DECOR = {
     1: [{ type: 'window', c: 6, r: 5 }, { type: 'board', c: 9, r: 13 }, { type: 'clock', c: 30, r: 15 }],
     2: [{ type: 'clock', c: 16, r: 3 }, { type: 'window', c: 12, r: 18 }, { type: 'poster', c: 33, r: 17 }],
-    3: [{ type: 'board', c: 6, r: 17 }, { type: 'clock', c: 22, r: 3 }, { type: 'window', c: 21, r: 17 }]
+    3: [{ type: 'board', c: 6, r: 17 }, { type: 'clock', c: 22, r: 3 }, { type: 'window', c: 21, r: 17 }],
+    4: [{ type: 'window', c: 5, r: 5 }, { type: 'board', c: 5, r: 16 }, { type: 'poster', c: 33, r: 20 }],
+    5: [{ type: 'board', c: 5, r: 17 }, { type: 'clock', c: 14, r: 14 }, { type: 'window', c: 30, r: 16 }],
+    6: [{ type: 'window', c: 5, r: 5 }, { type: 'board', c: 5, r: 15 }, { type: 'clock', c: 31, r: 12 }]
   };
 
   // 畫一個實心像素方塊。
@@ -909,16 +987,199 @@
     outfitColor: 'peach', hat: 'hat-none', acc: 'acc-book', shoes: 'shoes-default'
   };
 
+  // 每一關過關時的說明。
+  const WIN_TEXT = {
+    1: '課本壓扁作業怪物，熱咖啡送到了！',
+    2: '熔漿冷卻成石頭，咖啡平安送達！',
+    3: '大魔王被封印，全組喝到熱咖啡！',
+    4: '冰水泡成一大桶咖啡，你喝得飽飽的！',
+    5: '熔漿燒掉怪物又變成石頭，你平安下樓喝到咖啡！',
+    6: '期末總決戰勝利，全組喝飽咖啡交報告！'
+  };
+
   // 失敗原因對應的好笑說明。
-  function loseText(reason) {
+  function loseText(reason, def) {
     const parts = reason.split(':');
     const who = parts[1] === 'mate' ? '組員' : '你';
     if (parts[0] === 'caught') return '作業怪物把' + who + '抓去趕報告了！怪物還在的時候別打開閘門。';
     if (parts[0] === 'burned') return who + '被 Deadline 熔漿燙到冒煙！先讓冰水把熔漿冷卻成石頭。';
     if (parts[0] === 'crushed') return '課本砸到' + who + '的頭，眼冒金星……';
+    if (parts[0] === 'no-coffee' && def && def.mix) return '咖啡不夠大家喝，小人冷到變成冰塊。先把冰水倒進咖啡裡泡開再放下來。';
     if (parts[0] === 'no-coffee') return '咖啡全被熔漿蒸發了，小人冷到變成冰塊。熔漿要先處理掉。';
     if (parts[0] === 'stuck-monster') return '插銷拔完了，作業怪物還在，大家只好通宵趕工。';
     return '咖啡沒流到身邊，小人冷到變成冰塊了。';
+  }
+
+  // ===== 操作介面：像素圖示、星星紀錄與樣式 =====
+  const DAILY_WIN_LIMIT = 3;
+  const PROGRESS_KEY = 'ga_deadline_progress';
+  const ICONS = {
+    menu: ['###..###', '###..###', '###..###', '........', '........', '###..###', '###..###', '###..###'],
+    retry: ['..###.#.', '.#...##.', '#...###.', '#.......', '#......#', '#......#', '.#....#.', '..####..'],
+    hint: ['..####..', '.######.', '########', '.######.', '..####..', '..#..#..', '..####..', '...##...'],
+    next: ['....#...', '....##..', '#######.', '########', '#######.', '....##..', '....#...', '........'],
+    star: ['...##...', '...##...', '########', '.######.', '..####..', '..####..', '.##..##.', '.#....#.'],
+    cup: ['..#.#...', '...#.#..', '######..', '#....###', '#....#.#', '#....###', '.####...', '........'],
+    monster: ['#......#', '##....##', '.######.', '##.##.##', '########', '#.#..#.#', '########', '#.#..#.#'],
+    coin: ['..####..', '.#....#.', '#..##..#', '#..##..#', '#..##..#', '#..##..#', '.#....#.', '..####..'],
+    pin: ['.###....', '#...#...', '#...####', '#...####', '.###....', '........', '........', '........']
+  };
+  const STYLE_ID = 'deadline-ui-style';
+  const STYLE = [
+    '.deadline-game{--dg-ink:#3B2615;--dg-paper:#F6E7C1;--dg-paper-dark:#E3CC97;--dg-wood:#A0643C;--dg-wood-dark:#6B3F24;--dg-gold:#FFD45C;--dg-night:#4B3F72;display:grid;gap:12px;color:var(--dg-ink)}',
+    '.deadline-game [hidden]{display:none!important}',
+    '.deadline-game .dg-ico{display:inline-block;flex:none;line-height:0}',
+    '.deadline-game .dg-svg{display:block;width:100%;height:100%;shape-rendering:crispEdges;fill:currentColor;stroke:none;vertical-align:top}',
+    '.deadline-game .deadline-heading{display:grid;gap:4px}',
+    '.deadline-game .deadline-heading h2{margin:0;font-size:20px;letter-spacing:1px}',
+    '.deadline-game .deadline-heading p{margin:0;line-height:1.5}',
+    '.deadline-game .dg-menu{display:grid;gap:12px}',
+    '.deadline-game .dg-menu-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}',
+    '.deadline-game .dg-menu-bar h3{margin:0;font-size:17px}',
+    '.deadline-game .dg-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;background:var(--dg-ink);color:var(--dg-gold);font-size:13px;font-weight:700;white-space:nowrap;box-shadow:inset 0 0 0 2px var(--dg-wood-dark)}',
+    '.deadline-game .dg-chip .dg-ico{width:14px;height:14px}',
+    '.deadline-game .deadline-level-options.dg-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0}',
+    '.deadline-game button.dg-card{position:relative;display:grid;gap:6px;align-content:start;min-height:0;padding:6px 6px 8px;text-align:center;background:var(--dg-paper);border:2px solid var(--dg-ink);box-shadow:inset 0 0 0 2px var(--dg-paper-dark),0 4px 0 var(--dg-wood-dark);cursor:pointer;transition:transform .08s steps(2)}',
+    '.deadline-game button.dg-card:hover{transform:translateY(-2px)}',
+    '.deadline-game button.dg-card:active{transform:translateY(3px);box-shadow:inset 0 0 0 2px var(--dg-paper-dark),0 1px 0 var(--dg-wood-dark)}',
+    '.deadline-game .dg-card.is-next{background:#FFF0B8;box-shadow:inset 0 0 0 2px var(--dg-gold),0 4px 0 var(--dg-wood-dark)}',
+    '.deadline-game .dg-thumb{display:block;width:100%;height:auto;aspect-ratio:4/3;border:2px solid var(--dg-ink);background:var(--dg-night);image-rendering:pixelated}',
+    '.deadline-game .dg-card-num{position:absolute;top:0;left:0;min-width:26px;padding:2px 6px;background:var(--dg-ink);color:var(--dg-gold);font-weight:700;font-size:13px}',
+    '.deadline-game .dg-card-flag{position:absolute;top:0;right:0;padding:2px 6px;background:#E05A47;color:#fff;font-size:12px;font-weight:700;animation:dg-bob 1s steps(2) infinite}',
+    '.deadline-game .dg-card-name{font-weight:700;font-size:14px;line-height:1.3}',
+    '.deadline-game .dg-card-state{font-size:12px;color:var(--dg-wood-dark)}',
+    '.deadline-game .dg-stars{display:flex;justify-content:center;gap:4px}',
+    '.deadline-game .dg-star{width:18px;height:18px;color:var(--dg-paper-dark);filter:drop-shadow(1px 0 0 #3B2615) drop-shadow(-1px 0 0 #3B2615) drop-shadow(0 1px 0 #3B2615) drop-shadow(0 -1px 0 #3B2615)}',
+    '.deadline-game .dg-star.is-on{color:var(--dg-gold)}',
+    '.deadline-game .dg-legend{margin:0;font-size:12px;color:var(--dg-wood-dark);text-align:center}',
+    '.deadline-game .dg-play{display:grid;gap:10px}',
+    '.deadline-game .dg-bar{display:grid;gap:8px;padding:8px;background:var(--dg-wood-dark);color:var(--dg-paper);border:2px solid var(--dg-ink);box-shadow:inset 0 0 0 2px var(--dg-wood)}',
+    '.deadline-game .dg-bar-top{display:flex;align-items:center;gap:8px}',
+    '.deadline-game .dg-bar-title{flex:1;min-width:0;display:grid;line-height:1.25}',
+    '.deadline-game .dg-bar-title small{color:var(--dg-gold);font-size:12px;font-weight:700}',
+    '.deadline-game .dg-bar-title strong{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.deadline-game button.dg-icon{flex:none;display:grid;place-items:center;width:44px;height:44px;min-height:44px;padding:0;background:var(--dg-paper);color:var(--dg-ink);border:2px solid var(--dg-ink);box-shadow:inset 0 0 0 2px var(--dg-paper-dark),0 3px 0 var(--dg-ink);cursor:pointer}',
+    '.deadline-game button.dg-icon .dg-ico{width:22px;height:22px}',
+    '.deadline-game button.dg-icon[data-hint]{background:var(--dg-gold)}',
+    '.deadline-game button.dg-icon:active{transform:translateY(3px);box-shadow:inset 0 0 0 2px var(--dg-paper-dark)}',
+    '.deadline-game button.dg-icon:disabled{opacity:.45;cursor:not-allowed}',
+    '.deadline-game .deadline-hud.dg-hud{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--dg-paper)}',
+    '.deadline-game .dg-hud .dg-ico{width:18px;height:18px;flex:none}',
+    '.deadline-game .dg-meter{position:relative;flex:1;min-width:80px;height:14px;background:var(--dg-ink);box-shadow:inset 0 0 0 2px #2A1B0F}',
+    '.deadline-game .dg-meter span{position:absolute;left:2px;top:2px;bottom:2px;background:repeating-linear-gradient(90deg,#C9873F 0 6px,#A0643C 6px 8px);transition:width .2s steps(4)}',
+    '.deadline-game .dg-meter.is-full span{background:repeating-linear-gradient(90deg,var(--dg-gold) 0 6px,#E0A93A 6px 8px)}',
+    '.deadline-game .dg-count{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}',
+    '.deadline-game .dg-count.is-clear{color:#6CC48B}',
+    '.deadline-game .dg-stage{position:relative}',
+    '.deadline-game .dg-stage .deadline-board{display:block;width:100%;height:auto;border:2px solid var(--dg-ink);box-shadow:0 4px 0 var(--dg-ink)}',
+    '.deadline-game .deadline-status.dg-bubble{position:relative;margin:0;min-height:3em;padding:8px 10px;background:#fff8e2;border:2px solid var(--dg-ink);line-height:1.5}',
+    '.deadline-game .dg-bubble.is-hint{background:#FFF0B8;animation:dg-flash .4s steps(2) 2}',
+    '.deadline-game .deadline-controls.dg-pins{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:0}',
+    '.deadline-game .deadline-controls.dg-pins.is-many{grid-template-columns:repeat(auto-fit,minmax(104px,1fr))}',
+    '.deadline-game .dg-pins.is-many button.dg-pin .dg-ico{display:none}',
+    '.deadline-game button.dg-pin span{white-space:nowrap}',
+    '.deadline-game button.dg-pin{display:flex;align-items:center;gap:8px;min-height:48px;padding:6px 10px;background:var(--dg-gold);color:var(--dg-ink);border:2px solid var(--dg-ink);box-shadow:inset 0 -4px 0 #E0A93A,0 3px 0 var(--dg-ink);font-weight:700;cursor:pointer}',
+    '.deadline-game button.dg-pin b{display:grid;place-items:center;width:24px;height:24px;background:var(--dg-ink);color:var(--dg-gold)}',
+    '.deadline-game button.dg-pin .dg-ico{width:22px;height:22px;margin-left:auto}',
+    '.deadline-game button.dg-pin:active{transform:translateY(3px);box-shadow:inset 0 -2px 0 #E0A93A}',
+    '.deadline-game button.dg-pin:disabled{background:var(--dg-paper-dark);box-shadow:inset 0 0 0 2px var(--dg-paper);color:var(--dg-wood-dark);opacity:1;cursor:default}',
+    '.deadline-game button.dg-pin:disabled .dg-ico{visibility:hidden}',
+    '.deadline-game .dg-result{display:grid;place-items:center;margin-top:10px}',
+    '.deadline-game .dg-result-card{width:min(100%,340px);display:grid;gap:8px;justify-items:center;padding:14px 14px 12px;background:var(--dg-paper);border:2px solid var(--dg-ink);box-shadow:inset 0 0 0 3px var(--dg-paper-dark),5px 5px 0 var(--dg-ink);text-align:center;animation:dg-pop .32s steps(4)}',
+    '.deadline-game .dg-result.is-lost .dg-result-card{box-shadow:inset 0 0 0 3px #E9B7A8,5px 5px 0 var(--dg-ink)}',
+    '.deadline-game .dg-result-title{margin:-26px 0 0;padding:4px 16px;background:var(--dg-gold);border:2px solid var(--dg-ink);font-size:20px;font-weight:700}',
+    '.deadline-game .dg-result.is-lost .dg-result-title{background:#E05A47;color:#fff}',
+    '.deadline-game .dg-result .dg-star{width:36px;height:36px}',
+    '.deadline-game .dg-result .dg-star.is-on{animation:dg-pop .3s steps(3) backwards}',
+    '.deadline-game .dg-result .dg-star:nth-child(2){animation-delay:.2s}',
+    '.deadline-game .dg-result .dg-star:nth-child(3){animation-delay:.4s}',
+    '.deadline-game .dg-checks{display:grid;gap:2px;margin:0;padding:0;list-style:none;font-size:13px;text-align:left}',
+    '.deadline-game .dg-checks li{display:flex;align-items:center;gap:6px}',
+    '.deadline-game .dg-checks .dg-ico{width:14px;height:14px;color:var(--dg-paper-dark);filter:drop-shadow(1px 0 0 #3B2615) drop-shadow(-1px 0 0 #3B2615)}',
+    '.deadline-game .dg-checks .is-on .dg-ico{color:var(--dg-gold)}',
+    '.deadline-game .dg-checks li:not(.is-on){color:var(--dg-wood-dark)}',
+    '.deadline-game .dg-result-text{margin:0;line-height:1.5;font-size:14px}',
+    '.deadline-game .dg-reward{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;background:var(--dg-ink);color:var(--dg-gold);font-weight:700}',
+    '.deadline-game .dg-reward .dg-ico{width:18px;height:18px;animation:dg-spin .6s steps(4) 3}',
+    '.deadline-game .deadline-end-controls.dg-actions{display:flex;justify-content:center;gap:8px;margin:2px 0 0;flex-wrap:nowrap}',
+    '.deadline-game button.dg-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:44px;padding:6px 10px;background:var(--dg-paper);color:var(--dg-ink);border:2px solid var(--dg-ink);box-shadow:inset 0 0 0 2px var(--dg-paper-dark),0 3px 0 var(--dg-ink);font-weight:700;cursor:pointer;white-space:nowrap}',
+    '.deadline-game button.dg-btn .dg-ico{width:18px;height:18px}',
+    '.deadline-game button.dg-btn.is-main{background:var(--dg-gold)}',
+    '.deadline-game button.dg-btn:active{transform:translateY(3px);box-shadow:inset 0 0 0 2px var(--dg-paper-dark)}',
+    '.deadline-game button.dg-btn:disabled{opacity:.5;cursor:not-allowed}',
+    '@media (min-width:600px){.deadline-game .dg-result{position:absolute;inset:0;margin:0;background:rgba(59,38,21,.45)}}',
+    '@media (max-width:420px){.deadline-game .dg-play .dg-chip-label{display:none}.deadline-game button.dg-pin .dg-ico{display:none}.deadline-game button.dg-pin{white-space:nowrap}.deadline-game .dg-cards .dg-card-name{font-size:12px}.deadline-game .dg-star{width:14px;height:14px}.deadline-game button.dg-btn{padding:6px 8px}.deadline-game .dg-result .dg-star{width:30px;height:30px}}',
+    '@keyframes dg-pop{0%{transform:scale(.4)}60%{transform:scale(1.12)}100%{transform:scale(1)}}',
+    '@keyframes dg-bob{50%{transform:translateY(-2px)}}',
+    '@keyframes dg-flash{50%{background:var(--dg-gold)}}',
+    '@keyframes dg-spin{25%{transform:scaleX(.5)}50%{transform:scaleX(.1)}75%{transform:scaleX(.5)}}',
+    '@media (prefers-reduced-motion:reduce){.deadline-game *{animation:none!important;transition:none!important}}'
+  ].join('\n');
+
+  // 把 8 × 8 的像素圖轉成 SVG，顏色跟著文字顏色走。
+  function icon(name, extraClass) {
+    const rows = ICONS[name];
+    let rects = '';
+    for (let y = 0; y < rows.length; y++) {
+      for (let x = 0; x < rows[y].length; x++) {
+        if (rows[y][x] === '#') rects += 'M' + x + ' ' + y + 'h1v1h-1z';
+      }
+    }
+    return '<span class="dg-ico' + (extraClass ? ' ' + extraClass : '') + '" aria-hidden="true"><svg class="dg-svg" viewBox="0 0 8 8"><path d="' + rects + '"/></svg></span>';
+  }
+
+  // 畫三顆星，亮幾顆看拿到幾顆。
+  function starRow(count, label) {
+    let html = '<span class="dg-stars" role="img" aria-label="' + (label || '') + count + ' 顆星">';
+    for (let i = 0; i < 3; i++) html += icon('star', 'dg-star' + (i < count ? ' is-on' : ''));
+    return html + '</span>';
+  }
+
+  // 第一次開遊戲時把介面樣式放進頁面，只放一次。
+  function injectStyle() {
+    if (document.getElementById(STYLE_ID)) return;
+    const style = document.createElement('style');
+    style.id = STYLE_ID;
+    style.textContent = STYLE;
+    document.head.appendChild(style);
+  }
+
+  // 讀取這台裝置上每關拿過的最高星數。
+  function readProgress() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(PROGRESS_KEY) || '{}');
+      return saved && typeof saved === 'object' ? saved : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  // 只在星數變多時才更新紀錄。
+  function saveStars(levelId, stars) {
+    const progress = readProgress();
+    if ((progress[levelId] || 0) >= stars) return false;
+    progress[levelId] = stars;
+    try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress)); } catch (_) {}
+    return true;
+  }
+
+  // 從遊戲核心算出今天還能領幾次過關獎勵，讀不到就回傳 null。
+  function rewardsLeftToday() {
+    try {
+      const record = window.Game.get().minigameWinsToday;
+      if (!record) return null;
+      const today = new Date().toISOString().slice(0, 10);
+      const count = record.date === today ? record.count : 0;
+      return Math.max(0, DAILY_WIN_LIMIT - count);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // 把「第一關：名稱」拆成關卡編號和名稱。
+  function splitTitle(title) {
+    const parts = title.split('：');
+    return { tag: parts.length > 1 ? parts[0] : '', name: parts[parts.length - 1] };
   }
 
   // 建立 Deadline 大逃亡並回傳清理函式。
@@ -929,33 +1190,64 @@
       throw new Error('小遊戲需要先載入 Game 核心與 drawAvatar。');
     }
 
+    injectStyle();
     const complete = typeof onWin === 'function' ? onWin : function () {};
     el.innerHTML =
       '<section class="deadline-game" aria-label="Deadline 大逃亡">' +
         '<header class="deadline-heading"><h2>Deadline 大逃亡</h2><p>拔金色插銷，讓熱咖啡流到小人身邊，別讓作業怪物和熔漿碰到人。</p></header>' +
-        '<section class="deadline-level-select" aria-label="關卡選擇">' +
-          '<h3>選擇關卡</h3>' +
-          '<div class="deadline-level-options">' +
-            LEVELS.map(level => '<button type="button" data-select-level="' + level.id + '">' + level.title + '</button>').join('') +
+        '<section class="deadline-level-select dg-menu" aria-label="關卡選擇">' +
+          '<div class="dg-menu-bar"><h3>選擇關卡</h3><span class="dg-chip" data-plays hidden></span></div>' +
+          '<div class="deadline-level-options dg-cards">' +
+            LEVELS.map(item => {
+              const title = splitTitle(item.title);
+              return '<button type="button" class="dg-card" data-select-level="' + item.id + '" aria-label="' + item.title + '">' +
+                '<canvas class="dg-thumb" width="' + BOARD_WIDTH + '" height="' + BOARD_HEIGHT + '" aria-hidden="true"></canvas>' +
+                '<span class="dg-card-num">' + item.id + '</span>' +
+                '<span class="dg-card-flag" hidden>挑戰</span>' +
+                '<span class="dg-card-name">' + title.name + '</span>' +
+                '<span data-card-stars></span>' +
+                '<span class="dg-card-state" data-card-state></span>' +
+              '</button>';
+            }).join('') +
           '</div>' +
+          '<p class="dg-legend">每關三顆星：過關、不看提示、一次就過</p>' +
         '</section>' +
-        '<section class="deadline-play-area" hidden>' +
-          '<div class="deadline-hud" data-hud></div>' +
-          '<canvas class="deadline-board" width="' + BOARD_WIDTH * ART_SCALE + '" height="' + BOARD_HEIGHT * ART_SCALE + '" tabindex="0" aria-label="教室剖面圖，點金色拉環拔插銷"></canvas>' +
-          '<p class="deadline-status" role="status" aria-live="polite"></p>' +
-          '<div class="deadline-controls" aria-label="插銷操作"></div>' +
-          '<div class="deadline-end-controls">' +
-            '<button type="button" data-retry>重新挑戰</button>' +
-            '<button type="button" data-next-level hidden>下一關</button>' +
-            '<button type="button" data-hint>給我提示</button>' +
-            '<button type="button" data-menu>返回關卡選單</button>' +
+        '<section class="deadline-play-area dg-play" hidden>' +
+          '<div class="dg-bar">' +
+            '<div class="dg-bar-top">' +
+              '<button type="button" class="dg-icon" data-menu aria-label="返回關卡選單" title="關卡選單">' + icon('menu') + '</button>' +
+              '<div class="dg-bar-title"><small data-level-tag></small><strong data-level-name></strong></div>' +
+              '<span class="dg-chip" data-plays hidden></span>' +
+              '<button type="button" class="dg-icon" data-hint aria-label="給我提示" title="提示">' + icon('hint') + '</button>' +
+              '<button type="button" class="dg-icon" data-retry aria-label="重新開始" title="重來">' + icon('retry') + '</button>' +
+            '</div>' +
+            '<div class="deadline-hud dg-hud" data-hud></div>' +
           '</div>' +
+          '<div class="dg-stage">' +
+            '<canvas class="deadline-board" width="' + BOARD_WIDTH * ART_SCALE + '" height="' + BOARD_HEIGHT * ART_SCALE + '" tabindex="0" aria-label="教室剖面圖，點金色拉環拔插銷"></canvas>' +
+            '<div class="dg-result" data-result hidden>' +
+              '<div class="dg-result-card" aria-live="polite">' +
+                '<p class="dg-result-title" data-result-title></p>' +
+                '<div data-result-stars></div>' +
+                '<ul class="dg-checks" data-result-checks></ul>' +
+                '<p class="dg-result-text" data-result-text></p>' +
+                '<div class="deadline-end-controls dg-actions">' +
+                  '<button type="button" class="dg-btn" data-menu>' + icon('menu') + '選單</button>' +
+                  '<button type="button" class="dg-btn" data-retry>' + icon('retry') + '再玩一次</button>' +
+                  '<button type="button" class="dg-btn is-main" data-hint-retry hidden>' + icon('hint') + '看提示</button>' +
+                  '<button type="button" class="dg-btn is-main" data-next-level hidden>下一關' + icon('next') + '</button>' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+          '<p class="deadline-status dg-bubble" role="status" aria-live="polite"></p>' +
+          '<div class="deadline-controls dg-pins" aria-label="插銷操作"></div>' +
         '</section>' +
       '</section>';
 
-    const heading = el.querySelector('.deadline-heading h2');
+    const root = el.querySelector('.deadline-game');
+    const headingText = el.querySelector('.deadline-heading p');
     const levelSelect = el.querySelector('.deadline-level-select');
-    const levelOptions = levelSelect.querySelector('.deadline-level-options');
     const playArea = el.querySelector('.deadline-play-area');
     const canvas = el.querySelector('.deadline-board');
     const ctx = canvas.getContext('2d');
@@ -967,14 +1259,18 @@
     canvas.style.touchAction = 'manipulation';
     canvas.style.cursor = 'pointer';
     const hud = el.querySelector('[data-hud]');
-    hud.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:14px;font-weight:700;color:#3B2615';
     const status = el.querySelector('.deadline-status');
     const controls = el.querySelector('.deadline-controls');
-    const endControls = el.querySelector('.deadline-end-controls');
-    const retry = el.querySelector('[data-retry]');
+    const levelTag = el.querySelector('[data-level-tag]');
+    const levelName = el.querySelector('[data-level-name]');
+    const result = el.querySelector('[data-result]');
+    const resultTitle = el.querySelector('[data-result-title]');
+    const resultStars = el.querySelector('[data-result-stars]');
+    const resultChecks = el.querySelector('[data-result-checks]');
+    const resultText = el.querySelector('[data-result-text]');
     const nextLevel = el.querySelector('[data-next-level]');
     const hintButton = el.querySelector('[data-hint]');
-    const menuButton = el.querySelector('[data-menu]');
+    const hintRetry = el.querySelector('[data-hint-retry]');
     const backdrop = document.createElement('canvas');
     backdrop.width = canvas.width;
     backdrop.height = canvas.height;
@@ -993,10 +1289,65 @@
     let hoverPin = 0;
     let endShown = '';
     let hudKey = '';
+    let hintUsed = false;
+    let failures = 0;
+    let earned = 0;
+    let playsCap = DAILY_WIN_LIMIT;
 
     // 更新遊戲提示文字。
     function showStatus(text) {
       status.textContent = text;
+      status.classList.remove('is-hint');
+    }
+
+    // 今天還能領幾次：取核心紀錄和這次遊戲已領次數中較少的那個。
+    function shownPlays() {
+      const left = rewardsLeftToday();
+      return left === null ? null : Math.min(left, playsCap);
+    }
+
+    // 更新今天剩下的領獎次數小標籤。
+    function updatePlays() {
+      const shown = shownPlays();
+      for (const chip of el.querySelectorAll('[data-plays]')) {
+        chip.hidden = shown === null;
+        if (shown === null) continue;
+        chip.innerHTML = icon('coin') + '<span class="dg-chip-label">今日獎勵</span>' + shown + '/' + DAILY_WIN_LIMIT;
+        chip.title = shown ? '今天還能領 ' + shown + ' 次過關金幣' : '今天的過關金幣已領完，還是可以玩';
+      }
+    }
+
+    // 畫出關卡卡片上的縮圖：教室剖面、液體、插銷和小人。
+    function paintThumbnail(thumb, def) {
+      const thumbCtx = thumb.getContext('2d');
+      if (!thumbCtx) return;
+      const preview = createWorld(def);
+      thumbCtx.setTransform(1, 0, 0, 1, 0, 0);
+      thumbCtx.imageSmoothingEnabled = false;
+      paintBackdrop(thumbCtx, preview);
+      paintWalls(thumbCtx, preview);
+      paintCells(thumbCtx, preview, 0);
+      for (const book of preview.books) paintBook(thumbCtx, book);
+      for (const monster of preview.creatures) paintMonster(thumbCtx, monster, preview, 0);
+      for (const human of preview.humans) {
+        const avatar = human.who === 'me' ? (window.Game.get().avatar || window.DEFAULT_AVATAR) : MATE_AVATAR;
+        window.drawAvatar(thumbCtx, avatar, (human.x + human.w / 2) * CELL, (human.y + human.h) * CELL, AVATAR_SCALE, 0, 'down');
+      }
+      for (const pin of preview.pins) paintPin(thumbCtx, pin, false);
+    }
+
+    // 依存下來的星數更新關卡卡片，並標出下一個該挑戰的關卡。
+    function renderCards() {
+      const progress = readProgress();
+      const nextId = (LEVELS.find(item => !progress[item.id]) || {}).id;
+      for (const card of el.querySelectorAll('[data-select-level]')) {
+        const id = Number(card.dataset.selectLevel);
+        const stars = Math.min(3, Number(progress[id]) || 0);
+        card.querySelector('[data-card-stars]').innerHTML = starRow(stars, '最佳紀錄 ');
+        card.querySelector('[data-card-state]').textContent = stars === 3 ? '完美通關' : (stars ? '已過關' : '還沒過關');
+        card.classList.toggle('is-next', id === nextId);
+        card.querySelector('.dg-card-flag').hidden = id !== nextId;
+      }
     }
 
     // 依關卡建立插銷按鈕，手機上不用精準點拉環也能玩。
@@ -1004,10 +1355,19 @@
       controls.replaceChildren(...world.pins.map(pin => {
         const button = document.createElement('button');
         button.type = 'button';
+        button.className = 'dg-pin';
         button.dataset.pin = String(pin.id);
-        button.textContent = '拔 ' + pin.id + ' 號插銷';
+        button.setAttribute('aria-label', '拔 ' + pin.id + ' 號插銷');
+        button.innerHTML = '<b>' + pin.id + '</b><span>' + pinLabel(pin.id, false) + '</span>' + icon('pin');
         return button;
       }));
+      controls.classList.toggle('is-many', world.pins.length > 4);
+    }
+
+    // 插銷按鈕上的字；插銷超過四根時改用短字，按鈕才排得下。
+    function pinLabel(id, pulled) {
+      if (world.pins.length > 4) return pulled ? '已拔出' : '拔出';
+      return pulled ? id + ' 號已拔出' : '拔 ' + id + ' 號插銷';
     }
 
     // 設定按鈕可否操作。
@@ -1015,16 +1375,18 @@
       const playing = world && !world.result;
       for (const button of controls.querySelectorAll('[data-pin]')) {
         const pin = world.pins.find(item => item.id === Number(button.dataset.pin));
-        button.disabled = !playing || !pin || pin.state !== 'in';
+        const pulled = !pin || pin.state !== 'in';
+        button.disabled = !playing || pulled;
+        button.querySelector('span').textContent = pinLabel(pin.id, pulled);
+        button.setAttribute('aria-label', pulled ? pin.id + ' 號已拔出' : '拔 ' + pin.id + ' 號插銷');
       }
       nextLevel.hidden = rewardPending || !world || world.result !== 'won' || level.id >= LEVELS.length;
-      retry.textContent = world && world.result ? '再來一次' : '重新開始';
-      retry.disabled = rewardPending;
-      menuButton.disabled = rewardPending;
-      hintButton.hidden = !world || world.result === 'won';
+      for (const button of el.querySelectorAll('[data-retry], [data-menu]')) button.disabled = rewardPending;
+      hintButton.disabled = !playing;
+      hintRetry.hidden = !world || world.result !== 'lost';
     }
 
-    // 更新咖啡量與怪物數量的小面板。
+    // 更新頂部狀態列：咖啡量表和剩下的作業怪物。
     function updateHud() {
       if (!world) return;
       const drank = Math.min(world.drank, world.coffeeGoal);
@@ -1034,29 +1396,37 @@
       hudKey = key;
       const percent = Math.round(drank / world.coffeeGoal * 100);
       hud.innerHTML =
-        '<span>熱咖啡</span>' +
-        '<span style="flex:1 1 120px;min-width:120px;height:14px;border:2px solid #3B2615;background:#E3CC97;box-shadow:inset 0 0 0 1px #F6E7C1;position:relative">' +
-          '<span style="position:absolute;left:0;top:0;bottom:0;width:' + percent + '%;background:#6B3F24"></span>' +
-        '</span>' +
+        icon('cup') +
+        '<span class="dg-meter' + (percent >= 100 ? ' is-full' : '') + '" role="img" aria-label="熱咖啡 ' + percent + '%"><span style="width:calc(' + percent + '% - 4px)"></span></span>' +
         '<span>' + percent + '%</span>' +
-        '<span>作業怪物剩 ' + monsters + ' 隻</span>';
+        '<span class="dg-count' + (monsters ? '' : ' is-clear') + '">' + icon('monster') + '× ' + monsters + '</span>';
     }
 
-    // 開始指定關卡。
-    function selectLevel(id) {
-      level = LEVELS.find(item => item.id === id);
-      if (!level) return;
+    // 開始指定關卡；從選單進來時重算「一次就過」。
+    function selectLevel(id, fresh) {
+      const picked = LEVELS.find(item => item.id === id);
+      if (!picked) return;
+      if (fresh || !level || level.id !== id) failures = 0;
+      level = picked;
       world = createWorld(level);
       rewarded = false;
       rewardPending = false;
+      hintUsed = false;
+      earned = 0;
       particles = [];
       shake = 0;
       endShown = '';
       hudKey = '';
       carry = 0;
       levelSelect.hidden = true;
+      headingText.hidden = true;
       playArea.hidden = false;
-      heading.textContent = level.title;
+      result.hidden = true;
+      status.hidden = false;
+      controls.hidden = false;
+      const title = splitTitle(level.title);
+      levelTag.textContent = title.tag;
+      levelName.textContent = title.name;
       backdropCtx.setTransform(ART_SCALE, 0, 0, ART_SCALE, 0, 0);
       backdropCtx.imageSmoothingEnabled = false;
       paintBackdrop(backdropCtx, world);
@@ -1065,6 +1435,7 @@
       showStatus(level.intro);
       updateControls();
       updateHud();
+      updatePlays();
       canvas.focus({ preventScroll: true });
     }
 
@@ -1073,8 +1444,10 @@
       world = null;
       level = null;
       levelSelect.hidden = false;
+      headingText.hidden = false;
       playArea.hidden = true;
-      heading.textContent = 'Deadline 大逃亡';
+      renderCards();
+      updatePlays();
     }
 
     // 拔掉一根插銷。
@@ -1082,6 +1455,14 @@
       if (!world || !pullPin(world, id)) return;
       showStatus('拔出 ' + id + ' 號插銷……');
       updateControls();
+    }
+
+    // 顯示提示，並記下這次用過提示。
+    function showHint() {
+      if (!world || world.result) return;
+      hintUsed = true;
+      showStatus('提示：' + level.hint);
+      status.classList.add('is-hint');
     }
 
     // 顯示獎勵提示，並讓整合頁面的金幣數字跳動。
@@ -1106,32 +1487,56 @@
       }
     }
 
+    // 打開結算畫面：過關顯示星星和獎勵，失敗顯示原因。
+    function showResult(won, text) {
+      result.hidden = false;
+      result.classList.toggle('is-lost', !won);
+      status.hidden = true;
+      controls.hidden = true;
+      resultTitle.textContent = won ? '過關！' : '失敗了';
+      if (won) {
+        const checks = [['過關', true], ['不看提示', !hintUsed], ['一次就過', failures === 0]];
+        resultStars.innerHTML = starRow(earned, '這次拿到 ');
+        resultChecks.innerHTML = checks.map(item => '<li class="' + (item[1] ? 'is-on' : '') + '">' + icon('star') + item[0] + '</li>').join('');
+      } else {
+        resultStars.innerHTML = '';
+        resultChecks.innerHTML = '';
+      }
+      resultText.innerHTML = text;
+      updateControls();
+      const focusTarget = won && !nextLevel.hidden ? nextLevel : result.querySelector(won ? '[data-retry]' : '[data-hint-retry]');
+      if (focusTarget && !focusTarget.disabled) focusTarget.focus({ preventScroll: true });
+    }
+
     // 通關後只透過遊戲核心領獎一次，再通知呼叫端。
     async function win() {
       if (rewarded) return;
       rewarded = true;
       rewardPending = true;
       const completed = level.id;
-      updateControls();
+      const before = shownPlays();
+      showResult(true, '正在領取金幣……');
       let amount;
       try { amount = await window.Game.reward('minigameWin'); }
       catch (error) {
         rewardPending = false;
         if (destroyed) return;
-        updateControls();
         showStatus('過關！獎勵尚未領取：' + error.message);
+        showResult(true, '過關了，但獎勵尚未領取：' + error.message);
         complete();
         return;
       }
       if (destroyed) return;
       rewardPending = false;
-      updateControls();
-      const done = completed === 1
-        ? '課本壓扁作業怪物，熱咖啡送到了！'
-        : (completed === 2 ? '熔漿冷卻成石頭，咖啡平安送達！' : '大魔王被封印，全組喝到熱咖啡！');
+      const done = WIN_TEXT[completed] || WIN_TEXT[1];
       showStatus(amount > 0
         ? '+' + amount + ' 金幣：' + done
         : '過關！' + done + '今天的小遊戲金幣已領完。');
+      playsCap = amount > 0 ? Math.max(0, before === null ? DAILY_WIN_LIMIT - 1 : before - 1) : 0;
+      updatePlays();
+      showResult(true, (amount > 0
+        ? '<span class="dg-reward">' + icon('coin') + '+' + amount + ' 金幣</span><br>'
+        : '今天的過關金幣已經領完，明天再來拿。<br>') + done);
       announceReward(amount);
       complete();
     }
@@ -1280,46 +1685,25 @@
         pixel(ctx, 0, 0, BOARD_WIDTH, BOARD_HEIGHT, colors.roofDark);
         ctx.globalAlpha = 1;
       }
-      paintBanner(now);
       updateHud();
       handleResult();
     }
 
-    // 分出勝負後在畫面中央跳出像素告示牌。
-    function paintBanner(now) {
-      if (!world.result) return;
-      const elapsed = world.tick - world.resultTick;
-      if (elapsed < 20) return;
-      const pop = Math.min(1, (elapsed - 20) / 12);
-      const won = world.result === 'won';
-      const width = 132 * pop;
-      const height = 34 * pop;
-      const x = BOARD_WIDTH / 2 - width / 2;
-      const y = 62 - height / 2 + (won ? Math.round(Math.sin(now / 200) * 2) : 0);
-      pixel(ctx, x + 3, y + 3, width, height, colors.ink);
-      pixel(ctx, x, y, width, height, colors.ink);
-      pixel(ctx, x + 2, y + 2, width - 4, height - 4, won ? colors.gold : colors.parchment);
-      pixel(ctx, x + 4, y + 4, width - 8, height - 8, won ? colors.yellow : colors.parchmentDark);
-      if (pop < 1) return;
-      ctx.fillStyle = won ? colors.ink : colors.roofDark;
-      ctx.font = '700 16px "Cubic 11", "Noto Sans TC", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(won ? '過關！咖啡送到了' : '失敗了！再試一次', BOARD_WIDTH / 2, y + height / 2 + 1);
-      ctx.textAlign = 'start';
-    }
-
-    // 模擬分出勝負時更新文字與按鈕。
+    // 模擬分出勝負時算星星、存紀錄，再打開結算畫面。
     function handleResult() {
       if (!world.result || endShown === world.result) return;
       const elapsed = world.tick - world.resultTick;
       if (world.result === 'won' && elapsed >= 20) {
         endShown = 'won';
+        earned = 1 + (hintUsed ? 0 : 1) + (failures === 0 ? 1 : 0);
+        saveStars(level.id, earned);
         win();
       } else if (world.result === 'lost' && elapsed >= 30) {
         endShown = 'lost';
-        showStatus(loseText(world.reason));
-        updateControls();
+        failures++;
+        const text = loseText(world.reason, level);
+        showStatus(text);
+        showResult(false, text);
       }
     }
 
@@ -1358,7 +1742,7 @@
       hoverPin = pinAt(event);
     }
 
-    // 鍵盤 1～5 拔插銷，R 重新開始。
+    // 鍵盤 1～5 拔插銷，R 重新開始，H 看提示。
     function handleKey(event) {
       if (!world) return;
       const id = Number(event.key);
@@ -1366,30 +1750,40 @@
         pull(id);
         event.preventDefault();
       } else if (event.key === 'r' || event.key === 'R') {
-        if (!rewardPending) selectLevel(level.id);
+        if (rewardPending) return;
+        if (!world.result && world.pins.some(pin => pin.state !== 'in')) failures++;
+        selectLevel(level.id, false);
+      } else if (event.key === 'h' || event.key === 'H') {
+        showHint();
       }
     }
 
-    // 將按鈕操作轉交給插銷或重試流程。
-    function handleControl(event) {
+    // 所有按鈕都在這裡分派：關卡卡片、插銷、提示、重來、下一關和選單。
+    function handleClick(event) {
       const button = event.target.closest('button');
-      if (!button || button.disabled) return;
-      if (button.dataset.pin) pull(Number(button.dataset.pin));
-      else if (button.hasAttribute('data-retry')) selectLevel(level.id);
-      else if (button.hasAttribute('data-next-level')) selectLevel(level.id + 1);
-      else if (button.hasAttribute('data-hint')) showStatus('提示：' + level.hint);
+      if (!button || button.disabled || !root.contains(button)) return;
+      if (button.dataset.selectLevel) selectLevel(Number(button.dataset.selectLevel), true);
+      else if (button.dataset.pin) pull(Number(button.dataset.pin));
+      else if (button.hasAttribute('data-retry')) {
+        if (world && !world.result && world.pins.some(pin => pin.state !== 'in')) failures++;
+        selectLevel(level.id, false);
+      }
+      else if (button.hasAttribute('data-next-level')) selectLevel(level.id + 1, true);
+      else if (button.hasAttribute('data-hint')) showHint();
+      else if (button.hasAttribute('data-hint-retry')) {
+        selectLevel(level.id, false);
+        showHint();
+      }
       else if (button.hasAttribute('data-menu')) showLevelMenu();
     }
 
-    // 從關卡選單開始指定關卡。
-    function handleLevelSelect(event) {
-      const button = event.target.closest('[data-select-level]');
-      if (button) selectLevel(Number(button.dataset.selectLevel));
+    for (const card of el.querySelectorAll('[data-select-level]')) {
+      const def = LEVELS.find(item => item.id === Number(card.dataset.selectLevel));
+      paintThumbnail(card.querySelector('.dg-thumb'), def);
     }
-
-    controls.addEventListener('click', handleControl);
-    endControls.addEventListener('click', handleControl);
-    levelOptions.addEventListener('click', handleLevelSelect);
+    renderCards();
+    updatePlays();
+    root.addEventListener('click', handleClick);
     canvas.addEventListener('click', clickBoard);
     canvas.addEventListener('pointermove', hoverBoard);
     el.addEventListener('keydown', handleKey);
@@ -1399,9 +1793,7 @@
       destroyed = true;
       cancelAnimationFrame(animation);
       window.clearTimeout(toastTimer);
-      controls.removeEventListener('click', handleControl);
-      endControls.removeEventListener('click', handleControl);
-      levelOptions.removeEventListener('click', handleLevelSelect);
+      root.removeEventListener('click', handleClick);
       canvas.removeEventListener('click', clickBoard);
       canvas.removeEventListener('pointermove', hoverBoard);
       el.removeEventListener('keydown', handleKey);
