@@ -419,23 +419,28 @@
         if (!ok) return;
         try { Promise.resolve(callback({type, row})).catch(() => {}); } catch (_) {}
       });
+      // 只處理第一次結果；頻道關閉時不再移除頻道，否則移除又觸發關閉會無限遞迴（登出後重進卡住）。
+      let settled = false, removed = false;
+      const remove = () => { if (!removed) { removed = true; void client.removeChannel(channel); } };
       await new Promise((resolve, reject) => {
         // 連線卡住時最多等 12 秒就回報錯誤，避免入口一直停在「正在建立」。
         const timer = setTimeout(() => {
-          client.removeChannel(channel);
+          if (settled) return;
+          settled = true; remove();
           reject(new Error('即時同步連線逾時，請再試一次'));
         }, 12000);
         channel.subscribe((status, error) => {
-          if (status === 'SUBSCRIBED') { clearTimeout(timer); resolve(); }
+          if (settled) return;
+          if (status === 'SUBSCRIBED') { settled = true; clearTimeout(timer); resolve(); }
           else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-            clearTimeout(timer);
-            client.removeChannel(channel);
+            settled = true; clearTimeout(timer);
+            if (status === 'CLOSED') removed = true; else remove();
             reject(new Error('即時同步連線失敗：' + (error?.message || status)));
           }
         });
       });
-      // 取消訂閱後移除頻道。
-      return function unsubscribe() { void client.removeChannel(channel); };
+      // 取消訂閱後移除頻道，重複呼叫也只移除一次。
+      return function unsubscribe() { remove(); };
     }
     // 遊戲交易只呼叫伺服器 RPC，不在前端拆成多個寫入。
     async function gameRpc(name, args) {
