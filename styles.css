@@ -221,6 +221,114 @@ header { position:relative; }
   .street-message { bottom:116px; }
 }
 
+/* 街道使用緊湊頁首與橫排導覽。其他分頁與遊戲內的面板維持原布局。 */
+.app:has(#tasks:not([hidden]) .street-frame) {
+  --street-paper:var(--surface,#fffaf2);
+  --street-ink:var(--heading,#402318);
+  --street-rule:var(--line,#ddccba);
+  --street-bar:44px;
+  & > header {
+    display:grid; grid-template-columns:auto 1fr auto; align-items:center;
+    padding:0 10px 4px; border:0; column-gap:6px;
+  }
+  & > header .top { grid-column:1/-1; grid-row:1; gap:4px; }
+  & > header #step { white-space:nowrap; }
+  & > header .account-actions, & > header #step { font-size:13px; }
+  & > header #account { display:flex; align-items:center; flex-wrap:wrap; justify-content:flex-end; }
+  & > header .account-actions button { padding:0 4px; min-width:44px; }
+  & > header h1 { grid-area:2/1; margin:0; font-size:clamp(16px,4.8vw,20px); letter-spacing:0; }
+  & > header .brand { grid-area:2/2; margin:0; font-size:clamp(12px,3.5vw,16px); }
+  & > header .view-switch { grid-area:2/3; margin:0; border-width:1px; }
+  & > header .view-switch button { min-height:42px; padding-inline:clamp(4px,1.5vw,12px); font-size:13px; }
+  & > header .step-hint { grid-column:1/-1; margin:4px 0 0; font-size:13px; padding-block:0; }
+  & > nav { min-height:48px; border-top-width:1px; }
+  & > nav a { display:flex; align-items:center; justify-content:center; gap:8px; font-size:14px; }
+  @media (max-width:350px) {
+    & > header { padding-inline:6px; column-gap:4px; }
+    & > header .account-actions, & > header #step, & > header .view-switch button { font-size:12px; }
+    & > header .account-actions button { padding-inline:1px; }
+    & > header h1 { white-space:nowrap; }
+  }
+  @media (min-width:760px) {
+    & > header { grid-template-columns:auto auto 1fr auto; padding:4px 12px; column-gap:10px; }
+    & > header h1 { grid-area:1/1; }
+    & > header .brand { grid-area:1/2; }
+    & > header .view-switch { grid-area:1/3; justify-self:start; }
+    & > header .top { grid-area:1/4; gap:16px; }
+  }
+  &:has(.street-size.expanded) {
+    grid-template-rows:minmax(0,1fr);
+    & > header, & > nav { display:none; }
+  }
+}
+
+/* 角色、金幣、章節和進度共用一列，只有展開進度時才會覆蓋地圖。 */
+#tasks .street-frame {
+  & .street-hud, & .street-toolbar {
+    inset:0 0 auto; min-height:var(--street-bar); padding:0 8px; gap:4px;
+    align-items:center; color:var(--street-ink); background:var(--street-paper);
+    box-shadow:none; border-bottom:1px solid var(--street-rule);
+  }
+  & .street-hud { z-index:2; }
+  & .street-hud :is(.hud-player,.hud-chapter,.street-progress.closed) {
+    display:flex; align-items:center; align-self:center; padding:0; box-shadow:none; background:none;
+  }
+  & .hud-player { min-width:min-content; }
+  @media (max-width:350px) {
+    & .street-hud { padding-inline:4px; }
+    & .hud-chapter { gap:4px; }
+  }
+  & .hud-player > div { word-break:keep-all; line-height:1.35; }
+  & .hud-chapter { gap:clamp(6px,2vw,18px); white-space:nowrap; }
+  & .street-hint { background:var(--street-paper); border:1px solid var(--street-ink); box-shadow:none; font-size:12px; padding:2px 6px; }
+  & .street-progress.closed { position:static; }
+  & .street-progress.closed button, & .street-progress-head button { min-height:44px; min-width:44px; }
+  & .street-progress.closed button { padding:0 4px; font-size:12px; color:var(--accent,#693716); }
+  & .street-progress.closed button::after { content:""; display:inline-block; width:5px; height:5px; border:solid; border-width:0 1px 1px 0; transform:translateY(-2px) rotate(45deg); margin-left:5px; }
+  & .street-progress:not(.closed) {
+    top:calc(50% + 22px); right:0; max-height:min(42dvh,360px); overflow:auto; white-space:normal;
+    background:var(--street-paper); border:1px solid var(--street-rule); box-shadow:none;
+  }
+  & .street-progress p { overflow-wrap:anywhere; }
+  & .street-progress-head { position:sticky; top:0; background:inherit; }
+
+  /* 功能鍵與方向鍵分區，避免在手機上搶同一個點擊位置。 */
+  & .street-toolbar {
+    inset:auto 0 0; flex-direction:row; justify-content:flex-end;
+    border-bottom:0; border-top:1px solid var(--street-rule);
+  }
+  & .street-toolbar .inventory > span {
+    outline:none; background:none; border:0; padding:0 4px; font-size:12px; white-space:nowrap;
+  }
+  & .street-tool-buttons { gap:0; }
+  & .street-toolbar button {
+    background:none; color:var(--street-ink); border:0; padding:0 10px; min-width:44px; min-height:44px;
+    display:grid; place-items:center; box-shadow:none; font-weight:600;
+  }
+  & .street-toolbar button:hover, & .street-toolbar button:focus-visible { background:var(--tint,#f4e6d1); }
+  & .street-toolbar button:focus-visible { outline-offset:-3px; }
+  & .street-size { border-left:1px solid var(--street-rule); }
+  & .street-keys { color:var(--street-ink); background:none; padding:0; border:0; box-shadow:none; bottom:0; z-index:1; }
+  & .street-keys kbd { background:none; border:1px solid var(--street-rule); }
+  @media (max-width:680px) {
+    & .street-keys { display:none; }
+    & .street-toolbar { justify-content:space-between; padding:0 4px; gap:0; }
+    & .street-tool-buttons { flex:1; justify-content:space-evenly; }
+    & .street-toolbar button { padding:0 5px; }
+  }
+  @media (pointer:coarse) {
+    & .street-controls { bottom:calc(var(--street-bar) + 8px); }
+    & .street-message { bottom:calc(var(--street-bar) + 108px); }
+    & .dpad { grid-template:repeat(2,44px)/repeat(3,44px); }
+    & .dpad button, & .street-actions button { min-width:44px; min-height:44px; }
+  }
+  @media (pointer:coarse) and (min-width:560px) and (max-height:520px) {
+    & .street-controls { bottom:4px; z-index:1; }
+    & .street-toolbar { padding-inline:152px 104px; justify-content:space-evenly; }
+    & .street-message { bottom:100px; }
+  }
+}
+
 /* 新版角色的原尺寸預覽與商店，沿用主程式色票。 */
 .avatar-editor-layout { display:block; }
 .avatar-editor-layout > canvas { position:static; width:100%; height:auto; image-rendering:pixelated; }
