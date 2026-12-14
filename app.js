@@ -99,7 +99,7 @@ function explanation(group){const c=coverage(group);return group.map(m=>`${esc(m
 function renderGroup(){const el=document.querySelector('#group');
 if(flow.classroom?.status !== 'grouped') {el.innerHTML=empty('先完成測驗，才能加入分組','去做測驗','quiz','people');return;}
 if(isTeacher()){el.innerHTML=allGroups();return;}
-const group=members(),c=coverage(group),recommended=c.roles>=6?'vertical':'parallel',method=state.method||recommended;el.innerHTML='';if(!group.length)return;el.innerHTML+=`<article class="card"><small>我的組別</small><h2>第 ${state.groups.indexOf(group)+1} 組</h2>${group.map(m=>`<div class="member">${rolePortrait(m.roles[0],40,m.name.slice(-1),m.id==='me'?'avatar me':'avatar')}<div><strong>${esc(m.name)}</strong><div>${tags(m.roles)}</div></div></div>`).join('')}<p class="section-gap">角色涵蓋 ${c.roles} / 9・類型涵蓋 ${c.types.size} / 3</p><h3>為什麼你們同一組？</h3><p>${explanation(group)}</p><h3>推薦的分工方式</h3><div class="row">${['vertical','parallel'].map(k=>button((k==='vertical'?'垂直分工':'平行分工')+(recommended===k?' <span class="tag">推薦</span>':''),'method-'+k,'btn-secondary '+(method===k?'selected':''))).join('')}</div><p class="section-gap">${method==='vertical'?'你們的角色差異大，適合依流程分段，每段交給最擅長的人。':'你們的角色比較相近，適合每人負責一塊、同時進行，最後再整合。'}</p></article><h2 class="section-gap">所有組別</h2>${state.groups.map((g,i)=>{const cv=coverage(g);return `<div class="card"><h3>第 ${i+1} 組・${g.length} 人</h3><p>${g.map(m=>esc(m.name)).join('、')}</p><small>角色涵蓋 ${cv.roles} / 9・類型涵蓋 ${cv.types.size} / 3</small></div>`;}).join('')}${button('開始組隊','go-avatar')}`;}
+const group=members(),c=coverage(group),recommended=c.roles>=6?'vertical':'parallel',method=state.method||recommended;el.innerHTML='';if(!group.length)return;el.innerHTML+=`<article class="card"><small>我的組別</small><h2>第 ${state.groups.indexOf(group)+1} 組</h2>${group.map(m=>`<div class="member">${rolePortrait(m.roles[0],40,m.name.slice(-1),m.id==='me'?'avatar me':'avatar')}<div><strong>${esc(m.name)}</strong><div>${tags(m.roles)}</div></div></div>`).join('')}<p class="section-gap">角色涵蓋 ${c.roles} / 9・類型涵蓋 ${c.types.size} / 3</p><h3>為什麼你們同一組？</h3><p>${explanation(group)}</p><h3>推薦的分工方式</h3><div class="row">${['vertical','parallel'].map(k=>button((k==='vertical'?'垂直分工':'平行分工')+(recommended===k?' <span class="tag">推薦</span>':''),'method-'+k,'btn-secondary '+(method===k?'selected':''))).join('')}</div><p class="section-gap">${method==='vertical'?'你們的角色差異大，適合依流程分段，每段交給最擅長的人。':'你們的角色比較相近，適合每人負責一塊、同時進行，最後再整合。'}</p></article><h2 class="section-gap">所有組別</h2>${state.groups.map((g,i)=>{const cv=coverage(g);return `<div class="card"><h3>第 ${i+1} 組・${g.length} 人</h3><p>${g.map(m=>esc(m.name)).join('、')}</p><small>角色涵蓋 ${cv.roles} / 9・類型涵蓋 ${cv.types.size} / 3</small></div>`;}).join('')}${button('開始組隊','go-chat')}`;}
 // ===== 分工 =====
 // 複製範本與巢狀陣列，讓每組可以獨立編輯。
 function copyTaskTemplate() {
@@ -548,7 +548,10 @@ function refreshWork(){
     if(taskDraft?.id&&!ids.has(taskDraft.id)){resetTaskEditor();toast('這個任務已被組員刪除');}
     work.ready=true;
     if(street&&previous&&previous!==group.current_stage)street.playHandoff(previous,group.current_stage);
-    if(activeTab==='tasks')renderTasks();
+    if(activeTab==='tasks'){
+      renderTasks();
+      showHint(pageHint('tasks'));
+    }
   });
   return workQueue;
 }
@@ -1289,20 +1292,35 @@ function pageHint(tab) {
     if (state.result) return flow.member?.ready ? '' : '看完你的角色後，按下面的「準備分組」。';
     return state.quizStarted ? '點最像你的選項，會自動跳到下一題。' : '按「開始測驗」，回答 12 題就知道你的團隊角色。';
   }
-  if (tab === 'group') return members().length ? (window.Game.get().icebreakerDone || typeof window.mountIcebreaker !== 'function' ? '看看組員和推薦的分工方式，好了按最下面的「開始組隊」。' : '看看組員和推薦的分工方式；按下方「聊天」可以先玩 30 秒破冰認識大家。') : '';
-  if (tab === 'chat') return icebreaker ? '先玩 30 秒破冰問答認識組員，玩完會直接進入聊天。' : '在下面輸入訊息跟組員打招呼，聊完按下方「分工」繼續。';
+  if (tab === 'group') {
+    if (!members().length) return '';
+    return !window.Game.get().icebreakerDone && typeof window.mountIcebreaker === 'function'
+      ? '看完組員與分工建議後，按「開始組隊」進入聊天，先玩 30 秒破冰問答。'
+      : '看完組員與分工建議後，按「開始組隊」進入組員聊天。';
+  }
+  if (tab === 'chat') {
+    if (!members().length) return '';
+    if (icebreaker) return '玩完問答，查看組員介紹，再按「認識大家了，開始聊天」。';
+    if (!closeChat) return '';
+    return window.Game.get().avatarDone
+      ? '和組員打聲招呼，聊完按「分工」繼續。'
+      : '和組員打聲招呼，聊完按「分工」設定角色造型，再進入小鎮。';
+  }
   if (tab === 'avatar') return '選好膚色、髮型和衣服，可以在下面小地圖試走，好了按「完成，進入街道」。';
   if (tab === 'tasks' && members().length) {
     const finished = state.teamTasks?.length && state.teamTasks.every(task => task.delivered_at);
     if (simpleMode()) {
       if (state.step === 'A') return '在下面認領任務，全組都認領好後按最下面的「開始專案」。';
       if (finished) return '專案完成了！想回小鎮看看可以按上面的「小鎮模式」。';
+      if (work.ready && !state.teamTasks.some(task => task.stage === state.currentStage && !task.delivered_at && state.assignments[task.id] === 'me')) {
+        return '本階段沒有待你繳交的任務，可以查看全組進度或到「聊天」討論。';
+      }
       return '勾完你負責的待辦，再按「繳交我的任務」。想回小鎮可以按上面的「小鎮模式」。';
     }
     const move = touch ? '用畫面上的方向鈕' : '用方向鍵或 WASD ';
     const act = touch ? '按 A ' : '按空白鍵';
     if (state.step === 'A') return move + '走到任務告示牌，' + act + '打開，全組認領好任務後按「開始專案」。';
-    if (state.teamTasks?.length && state.teamTasks.every(task => task.delivered_at)) return '專案完成了！可以去遊戲機或換裝屋逛逛。';
+    if (finished) return '專案完成了！可以去遊戲機或換裝屋逛逛。';
     return '到任務告示牌' + act + '勾完你的待辦，再走到繳交處' + act + '交付；不是你的階段可以去遊戲機或換裝屋。';
   }
   return '';
