@@ -385,10 +385,6 @@
 
     // 關閉街道上的小面板。
     function closePanel() {
-      if (panelType==='setup' && api.state().step==='A') {
-        api.toast('完成任務認領後，就能開始冒險。');
-        return;
-      }
       unmountModule();
       panelType = '';
       overlay.hidden = true;
@@ -396,6 +392,9 @@
       canvas.focus({preventScroll:true});
       held.clear();
     }
+
+    // 讀取中與認領中都能離開告示牌，已儲存的分工由小組共用。
+    const setupHeader = '<header class="row"><h2>任務告示牌</h2><button type="button" class="btn-ghost" data-street="back">返回</button></header>';
 
     // 打開面板，任務看板沿用原有的表單。
     async function openPanel(type) {
@@ -407,7 +406,7 @@
       held.clear();pointers.clear();
       if(type==='arcade'||type==='shop'){openModule(type);return;}
       if(type==='setup'){
-        panel.innerHTML='<h2>任務告示牌</h2><p role="status">正在讀取任務…</p>';
+        panel.innerHTML=setupHeader+'<p role="status">正在讀取任務…</p>';
         await api.prepare();
         if(!mounted||panelType!==type)return;
       }
@@ -502,7 +501,7 @@
           return;
         }
         const scroll = panel.scrollTop;
-        panel.innerHTML = '<h2>任務告示牌</h2>'+api.setup();
+        panel.innerHTML = setupHeader+api.setup();
         panel.scrollTop = scroll;
         api.paint();
       }
@@ -519,7 +518,8 @@
       const {goal,deliverable,meeting} = window.STAGE_GUIDES[state.stage];
       panel.innerHTML = `<header class="row"><h2>任務告示牌｜${zones[chapter()].name}</h2><button class="btn-ghost" data-street="back">返回</button></header>
         <p>這階段的目標：${api.esc(goal)}</p><p>要交接的成果：${api.esc(deliverable)}</p><p>已完成 ${completed} / ${total}</p>
-        ${groups.map(({task,steps})=>{const owner=state.assignments[task.id],canCheck=owner==='me'||String(owner).startsWith('fake-');return `<div class="section-gap"><h3>${api.esc(task.name)}</h3><p>負責人：${api.esc(state.members.find(member=>member.id===owner)?.name || '未認領')}${task.delivered_at?' · 已交付':canCheck?'':' · 只有負責人能勾'}</p>
+        ${groups.map(({task,steps})=>{const owner=state.assignments[task.id],canCheck=owner==='me'||String(owner).startsWith('fake-');return `<div class="section-gap"><h3>${api.esc(task.name)}</h3><p>負責人：${api.esc(state.members.find(member=>member.id===owner)?.name || '未認領')}${task.delivered_at?' · 已交付':!owner||canCheck?'':' · 只有負責人能勾'}</p>
+          ${!owner&&!task.delivered_at?`<button class="btn-secondary" data-action="claim-${api.esc(task.id)}">認領這項任務</button>`:''}
           ${steps.map(step=>`<label class="todo"><input type="checkbox" data-street-check="${step.index}" ${(pendingChecks.has(step.index)?pendingChecks.get(step.index):step.checked)?'checked':''} ${task.delivered_at||!canCheck||pendingChecks.has(step.index)?'disabled':''}><span>${api.esc(step.text)}</span></label>`).join('')}</div>`;}).join('')}
         <div class="section-gap"><h3>這階段建議的短會</h3><p>${api.esc(meeting)}</p>
         <button class="btn-secondary" data-street="meeting">${state.meetingDone?'已開會 ✓':'已開完會'}</button></div>`;
@@ -681,7 +681,7 @@
     // 更新玩家位置並限制未解鎖路段。
     function move(dt) {
       moving = false;
-      if (panelType || handoff || api.state().stage===null) return;
+      if (panelType || handoff) return;
       if (dialog && (held.size || pointers.size)) hideDialog();
       const controls = new Set([...held,...pointers.values()]);
       const dx = Number(controls.has('right')) - Number(controls.has('left'));
@@ -803,14 +803,14 @@
         rect(target.x-1,top+6,3,2,palette.gold);
       }
       const instruction = matchMedia('(pointer: coarse)').matches ? 'A' : '空白鍵';
-      const plates = spots.filter(point=>point.sign).map(point=>({x:point.x,y:point.top,text:point===target&&!panelType&&!handoff&&!dialog?instruction+'：'+point.sign:point.sign,active:point===target}));
+      const plates = spots.filter(point=>point.sign).map(point=>({x:point.x,y:point.top,text:point.kind===target?.kind&&!panelType&&!handoff&&!dialog?instruction+'：'+point.sign:point.sign,active:point.kind===target?.kind}));
       for (const npc of dancers) {
         if (Math.hypot(npc.x-position.x,npc.y-position.y)>60 || Math.floor(npc.x/zoneWidth)!==chapter()) continue;
         plates.push({x:npc.x,y:npc.y-avatarHeight-2,text:npc.member.name,dark:true});
       }
       if (effect?.kind==='feed') plates.push({x:effect.x,y:effect.y-(now-effect.since)/35-12,text:'+1 飼料',active:true});
       drawPlates(plates);
-      const text = panelType ? '' : finished ? '專案完成！' : handoff ? '交接中…' : dialog ? '' : target ? (target.sign ? '' : instruction+'：'+target.label) : api.state().step==='A'?'往右走到任務告示牌認領任務':'';
+      const text = panelType ? '' : handoff ? '交接中…' : dialog ? '' : finished && !target ? '專案完成！' : target ? (target.sign ? '' : instruction+'：'+target.label) : api.state().step==='A'?'往右走到任務告示牌認領任務':'';
       if (text!==lastHint) { hint.textContent=text;lastHint=text; }
       hint.hidden=!text;
       if (text) {

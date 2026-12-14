@@ -131,12 +131,13 @@ function stageGuide() {
 // 列出目前階段誰已繳交、誰還沒交（一個人負責多項時要全部交完才算）。
 function submitStatus() {
   const group=members(),owners=new Map();
+  const unclaimed=(state.teamTasks||[]).filter(task=>task.stage===state.currentStage&&!task.delivered_at&&!state.assignments[task.id]).length;
   (state.teamTasks||[]).filter(task=>task.stage===state.currentStage&&state.assignments[task.id]).forEach(task=>{
     const id=state.assignments[task.id];owners.set(id,(owners.get(id)??true)&&!!task.delivered_at);
   });
   const name=id=>id==='me'?'你':group.find(member=>member.id===id)?.name||'組員';
   const done=[...owners].filter(([,ok])=>ok).map(([id])=>name(id)),waiting=[...owners].filter(([,ok])=>!ok).map(([id])=>name(id));
-  return {done,waiting,text:`已交 ${done.length} / ${owners.size} 人`+(waiting.length?`・還在等 ${waiting.join('、')}`:'・全組交齊')};
+  return {done,waiting,text:`已交 ${done.length} / ${owners.size} 人`+(unclaimed?`・還有 ${unclaimed} 項未認領`:waiting.length?`・還在等 ${waiting.join('、')}`:'・全組交齊')};
 }
 // 依任務順序列出當階段的負責人。
 function stageOwners(stageId, group) {
@@ -145,7 +146,7 @@ function stageOwners(stageId, group) {
 }
 // 按相關角色與目前負擔逐個指派任務。
 function suggest(){
-  void runWork(async()=>{
+  void runSetup(async()=>{
     const group=members(),assigned={},loads=Object.fromEntries(group.map(m=>[m.id,0]));
     state.teamTasks.forEach(t=>{const fit=group.filter(m=>m.roles.some(id=>t.fitRoles.includes(id)));const pool=(fit.length?fit:group).slice().sort((a,b)=>loads[a.id]-loads[b.id]||compareIds(a,b));assigned[t.id]=pool[0].id;loads[pool[0].id]+=t.effort;});
     for(const [id,owner] of Object.entries(assigned))await writeTask(id,{assignee_id:storeUserId(owner)});
@@ -405,7 +406,7 @@ function simpleTasks(){
     const canDeliver=groups.some(({task})=>!task.delivered_at&&state.assignments[task.id]==='me');
     current=`<article class="card simple-card"><small>目前階段 ${stageIndex+1} / ${stages.length}</small><h2>${esc(stages[stageIndex].name)}</h2>
       <dl class="simple-facts"><dt>目標</dt><dd>${esc(goal)}</dd><dt>要交接的成果</dt><dd>${esc(deliverable)}</dd><dt>待辦進度</dt><dd>${completed} / ${total}</dd><dt>繳交狀況</dt><dd>${esc(submitStatus().text)}</dd></dl>
-      ${groups.map(({task,steps})=>{const owner=state.assignments[task.id],canCheck=owner==='me'||String(owner).startsWith('fake-');return `<section class="simple-task"><h3>${esc(task.name)}</h3><p class="muted">負責人：${esc(ownerName(owner))}${task.delivered_at?'・已交付':canCheck?'':'・只有負責人能勾'}</p>${steps.map(step=>`<label class="todo"><input type="checkbox" data-simple-check="${step.index}" ${step.checked?'checked':''} ${task.delivered_at||!canCheck?'disabled':''}><span>${esc(step.text)}</span></label>`).join('')}</section>`;}).join('')}
+      ${groups.map(({task,steps})=>{const owner=state.assignments[task.id],canCheck=owner==='me'||String(owner).startsWith('fake-');return `<section class="simple-task"><h3>${esc(task.name)}</h3><p class="muted">負責人：${esc(ownerName(owner))}${task.delivered_at?'・已交付':!owner||canCheck?'':'・只有負責人能勾'}</p>${!owner&&!task.delivered_at?button('認領這項任務','claim-'+esc(task.id),'btn-secondary'):''}${steps.map(step=>`<label class="todo"><input type="checkbox" data-simple-check="${step.index}" ${step.checked?'checked':''} ${task.delivered_at||!canCheck?'disabled':''}><span>${esc(step.text)}</span></label>`).join('')}</section>`;}).join('')}
       ${canDeliver?button('繳交我的任務','simple-deliver'):'<p class="muted">這階段沒有等你繳交的任務。</p>'}
       <h3 class="section-gap">建議的短會</h3><p>${esc(meeting)}</p>${button(state.meetingDone?'已開會 ✓':'已開完會','simple-meeting','btn-secondary')}</article>`;
   }
@@ -525,6 +526,12 @@ function renderTasks(){
 const work={groupId:null,group:null,rows:[],checks:[],ready:false,seeding:false,generation:0,
   subscriptions:[],flashes:new Map(),localWrites:new Map()};
 let workQueue=Promise.resolve(),workOperations=Promise.resolve(),workRefreshTimer,flashTimer;
+// 「發想」開始前後共用同一章。只在讀寫小組狀態時區分，任務、交接與獎勵鍵仍用 plan。
+const activePlan = 'plan_active';
+// 將共用的專案狀態換回既有章節 ID。
+function taskStage(status){
+  return status===activePlan ? 'plan' : status;
+}
 // 本人畫面仍用 me，資料表一律寫真實帳號或假同學的 user_id。
 function storeUserId(id){return id==='me'?flow.user.id:id || null;}
 // 離開街道時取消訂閱，正在建立的訂閱回來後也會立即取消。
@@ -568,17 +575,26 @@ function refreshWork(){
     const [group,rows,checks]=await Promise.all([Store.get('groups',groupId),Store.list('tasks',{group_id:groupId}),Store.list('todo_checks')]);
     if(generation!==work.generation)return;
     if(!group)throw new Error('找不到小組進度');
-    const previous=work.group?.current_stage,ids=new Set(rows.map(row=>row.id));
+    const previous=taskStage(work.group?.current_stage),ids=new Set(rows.map(row=>row.id));
     work.group=group;work.rows=rows;work.checks=checks.filter(check=>ids.has(check.task_id));
     state.teamTasks=rows.slice().sort((a,b)=>a.id.localeCompare(b.id)).map(row=>({
       id:row.id,name:row.name,stage:row.stage,fitRoles:row.fit_roles,effort:row.effort,steps:row.steps,delivered_at:row.delivered_at,
       customized:!window.TASK_TEMPLATE.some(task=>row.id===groupId+'-'+task.id&&task.name===row.name&&task.stage===row.stage&&task.effort===row.effort&&JSON.stringify(task.steps)===JSON.stringify(row.steps)&&JSON.stringify(task.fitRoles)===JSON.stringify(row.fit_roles))}));
     state.assignments=Object.fromEntries(rows.map(row=>[row.id,row.assignee_id===flow.user.id?'me':row.assignee_id || '']));
-    state.currentStage=group.current_stage==='completed'?null:group.current_stage;
-    if(group.current_stage!=='plan'||work.checks.length||rows.some(row=>row.delivered_at))state.step='B';
+    const stage=taskStage(group.current_stage);
+    state.currentStage=stage==='completed'?null:stage;
+    // 舊版進行中的小組只有勾選或交付紀錄，繼續沿用其進度。
+    if(group.current_stage!=='plan'||work.checks.length||rows.some(row=>row.delivered_at)){
+      if(state.step==='A'){
+        resetTaskEditor();
+        state.error='';
+        if(activeTab==='tasks')window.scrollTo(0,0);
+      }
+      state.step='B';
+    }
     if(taskDraft?.id&&!ids.has(taskDraft.id)){resetTaskEditor();toast('這個任務已被組員刪除');}
     work.ready=true;
-    if(street&&previous&&previous!==group.current_stage)street.playHandoff(previous,group.current_stage);
+    if(street&&previous&&previous!==stage)street.playHandoff(previous,stage);
     if(activeTab==='tasks'){
       renderTasks();
       showHint(pageHint('tasks'));
@@ -628,12 +644,49 @@ function runWork(action){
   workOperations=operation;
   return operation.catch(error=>{toast(error.message);return false;});
 }
+// 認領、編輯和開始共用寫入佇列。即時通知延遲時，送出前仍會先查核小組狀態。
+function runSetup(action){
+  const generation=work.generation;
+  return runWork(async()=>{
+    await refreshWork();
+    if(generation!==work.generation)return false;
+    if(state.step!=='A'){
+      toast('專案已開始，已更新小組進度');
+      return false;
+    }
+    return action();
+  });
+}
+// 全組只開始一次，第一個待辦勾選前也能從其他裝置恢復。
+async function startProject(){
+  const issues=taskSetupIssues(state.teamTasks);
+  const group=members();
+  const missing=state.teamTasks.filter(task=>!group.some(m=>m.id===state.assignments[task.id])).length;
+  if(missing)issues.push(`還有 ${missing} 個任務沒人認領`);
+  if(taskDraft)issues.push('請先儲存或取消目前的任務');
+  state.error=issues.join('、');
+  if(issues.length)return false;
+  if(!await Store.updateIf('groups',work.groupId,{current_stage:'plan'},{current_stage:activePlan})){
+    toast('小組進度已變更，正在更新');
+    return false;
+  }
+}
+// 補救舊專案的無主任務，只允許當前階段尚未交付的空缺由一位組員補領。
+async function claimMissingTask(id){
+  const task=work.rows.find(row=>row.id===id);
+  if(state.step!=='B'||!task||task.stage!==state.currentStage||task.assignee_id||task.delivered_at)return false;
+  const expected={group_id:work.groupId,stage:task.stage,assignee_id:null,delivered_at:null};
+  if(!await Store.updateIf('tasks',id,expected,{assignee_id:flow.user.id})){
+    toast('任務已變更，正在更新分工');
+    return false;
+  }
+}
 // 每個人只繳交自己勾完全部步驟的任務；全組都交了才進下一階段。
 async function deliverTasks(){
   const groupId=work.groupId,user={...flow.user};
   toast('正在繳交…');
   const [group,tasks,checks]=await Promise.all([Store.get('groups',groupId),Store.list('tasks',{group_id:groupId}),Store.list('todo_checks')]);
-  const current=tasks.filter(task=>task.stage===group.current_stage);
+  const current=tasks.filter(task=>task.stage===taskStage(group.current_stage));
   const candidates=current.filter(task=>!task.delivered_at&&task.assignee_id===user.id);
   if(!candidates.length){toast('這階段沒有等你繳交的任務・'+submitStatus().text,3500);return false;}
   const completed=candidates.filter(task=>task.steps.every((_,index)=>checks.some(check=>check.task_id===task.id&&check.step_index===index)));
@@ -645,7 +698,7 @@ async function deliverTasks(){
   const advanced=await advanceStage(groupId,group,user);
   await refreshWork();
   const {waiting}=submitStatus();
-  toast('已繳交'+(coins?`，+${coins} 金幣`:'')+'！'+(advanced?'全組都交了，進入下一階段':waiting.length?`還在等 ${waiting.join('、')} 繳交`:''),4000);
+  toast('已繳交'+(coins?`，+${coins} 金幣`:'')+'！'+(advanced==='completed'?'全組已完成專案！':advanced?'全組都交了，進入下一階段':waiting.length?`還在等 ${waiting.join('、')} 繳交`:''),4000);
 }
 // 假同學勾完自己任務的全部待辦，就像真人一樣自己繳交。
 async function deliverFakeTask(task){
@@ -655,20 +708,21 @@ async function deliverFakeTask(task){
   if(!await Store.updateIf('tasks',task.id,{delivered_at:null},{delivered_at:new Date().toISOString()}))return;
   const name=members().find(member=>member.id===task.assignee_id)?.name||'組員';
   const advanced=await advanceStage(groupId,await Store.get('groups',groupId),user);
-  toast(`${name} 勾完待辦，已繳交「${task.name}」`+(advanced?'！全組都交了，進入下一階段':''),3500);
+  toast(`${name} 勾完待辦，已繳交「${task.name}」`+(advanced==='completed'?'！全組已完成專案！':advanced?'！全組都交了，進入下一階段':''),3500);
 }
 // 目前階段的任務全部繳交後才換下一階段，並通知下一棒。
 async function advanceStage(groupId,group,user){
   const updated=await Store.list('tasks',{group_id:groupId});
-  const current=updated.filter(task=>task.stage===group.current_stage);
+  const stage=taskStage(group.current_stage);
+  const current=updated.filter(task=>task.stage===stage);
   if(current.length&&current.every(task=>task.delivered_at)){
-    const index=stages.findIndex(stage=>stage.id===group.current_stage),next=stages[index+1];
+    const index=stages.findIndex(item=>item.id===stage),next=stages[index+1];
     const nextId=next?.id || 'completed',form=window.MASCOT.forms[Math.min(index+1,stages.length-1)].id;
     if(await Store.updateIf('groups',groupId,{current_stage:group.current_stage},{current_stage:nextId,mascot_form:form})){
-      await window.Game.reward('stageHandoff',groupId+':'+group.current_stage,true).catch(showFlowError);
+      await window.Game.reward('stageHandoff',groupId+':'+stage,true).catch(showFlowError);
       const recipients=new Set(updated.filter(task=>task.stage===nextId&&task.assignee_id&&!task.assignee_id.startsWith('fake-')).map(task=>task.assignee_id));
-      for(const recipient of recipients)await Store.insert('notifications',{id:'handoff:'+groupId+':'+group.current_stage+':'+recipient,user_id:recipient,type:'handoff',text:user.display_name+' 把接力棒交給你了！現在是'+next.name+'階段',read:false});
-      return true;
+      for(const recipient of recipients)await Store.insert('notifications',{id:'handoff:'+groupId+':'+stage+':'+recipient,user_id:recipient,type:'handoff',text:user.display_name+' 把接力棒交給你了！現在是'+next.name+'階段',read:false});
+      return nextId;
     }
   }
   return false;
@@ -947,6 +1001,9 @@ function refreshClass() {
     flow.member = roster.find(member => member.user_id === flow.user.id) || null;
     window.Game.setMembers(roster,flow.member);
     if (classroom.status === 'grouped') {
+      // 返回前景時也比對專案進度，補回離線期間錯過的開始或交接通知。
+      const current=groupRows.find(group=>group.id===work.groupId);
+      if(current && work.ready && current.current_stage!==work.group.current_stage)scheduleWorkRefresh();
       state.groups = groupRows.sort((a,b) => a.group_no-b.group_no).map(group =>
         roster.filter(member => member.group_id === group.id).map(member => ({
           id:member.user_id === flow.user.id ? 'me' : member.user_id,
@@ -1351,7 +1408,10 @@ function pageHint(tab) {
   }
   if (tab === 'avatar') return '選好膚色、髮型和衣服，可以在下面小地圖試走，好了按「完成，進入街道」。';
   if (tab === 'tasks' && members().length) {
-    const finished = state.teamTasks?.length && state.teamTasks.every(task => task.delivered_at);
+    const finished = state.currentStage === null;
+    if(state.step==='B' && state.teamTasks?.some(t=>t.stage===state.currentStage&&!t.delivered_at&&!state.assignments[t.id])){
+      return simpleMode()?'本階段還有未認領的任務，請按「認領這項任務」補上負責人。':'請到任務告示牌補領本階段還沒有負責人的任務。';
+    }
     if (simpleMode()) {
       if (state.step === 'A') return '在下面認領任務，全組都認領好後按最下面的「開始專案」。';
       if (finished) return '專案完成了！想回小鎮看看可以按上面的「小鎮模式」。';
@@ -1433,18 +1493,13 @@ if(action==='start'||action==='restart'){
   state.answers=[];state.result=null;state.quizStarted=true;state.question=0;state.groups=[];state.method=null;clearTasks();
   void persistQuiz().catch(showFlowError);
 }else if(action==='previous'){state.question=Math.max(0,state.question-1);}
-else if(action.startsWith('method-')){state.method=action.slice(7);}else if(action.startsWith('task-')){void runWork(()=>handleTaskAction(action));return;}else if(action==='suggest'){suggest();return;}else if(action==='project'){
-  const issues = taskSetupIssues(state.teamTasks);
-  const group = members();
-  const missing = state.teamTasks.filter(task => !group.some(m => m.id === state.assignments[task.id])).length;
-  if (missing) issues.push(`還有 ${missing} 個任務沒人認領`);
-  if (taskDraft) issues.push('請先儲存或取消目前的任務');
-  state.error = issues.join('、');
-  if (!issues.length) {
-    resetTaskEditor();
-    state.step = 'B';
-    window.scrollTo(0,0);
-  }
+else if(action.startsWith('method-')){state.method=action.slice(7);}else if(action.startsWith('task-')){
+  const run=['task-save','task-delete','task-confirm-restore'].includes(action)?runSetup:runWork;
+  void run(()=>handleTaskAction(action));return;
+}else if(action.startsWith('claim-')){
+  void runWork(()=>claimMissingTask(action.slice(6)));return;
+}else if(action==='suggest'){suggest();return;}else if(action==='project'){
+  void runSetup(startProject);return;
 }else if(action==='view-simple'||action==='view-town'){setSimpleMode(action==='view-simple');window.scrollTo(0,0);}
 else if(action==='progress-open'||action==='progress-close'){try{sessionStorage.setItem('ga_progress',action==='progress-open'?'open':'closed');}catch{}renderStreetProgress();return;}
 else if(action==='simple-meeting'){state.meetingDone=true;}
@@ -1463,7 +1518,7 @@ document.addEventListener('change',function(event){
   }).catch(error=>toast(error.message)).finally(()=>{if(activeTab==='tasks')renderTasks();});
 });
 // 保存選單與待辦更新。
-document.addEventListener('change',function(event){const el=event.target;if(!el.dataset.task)return;const id=el.dataset.task,owner=storeUserId(el.value);void runWork(async()=>{await writeTask(id,{assignee_id:owner});state.error='';});});
+document.addEventListener('change',function(event){const el=event.target;if(!el.dataset.task)return;const id=el.dataset.task,owner=storeUserId(el.value);void runSetup(async()=>{await writeTask(id,{assignee_id:owner});state.error='';});});
 // 重設尚未準備的個人測驗，保留全班共用資料。
 document.querySelector('#reset').addEventListener('click',function(){
   if(!flow.member || flow.classroom.status!=='collecting' || flow.member.ready){toast('準備或分組後不能重設班級進度');return;}
