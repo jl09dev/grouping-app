@@ -413,6 +413,34 @@ function simpleTasks(){
   const all=`<article class="card simple-card"><h2>全組分工</h2><table class="simple-table"><thead><tr><th>任務</th><th>負責人</th><th>狀態</th></tr></thead><tbody>${state.teamTasks.map(t=>`<tr class="${state.assignments[t.id]==='me'?'mine':''}"><td>${esc(t.name)}</td><td>${esc(ownerName(state.assignments[t.id]))}</td><td>${t.delivered_at?'已完成':t.stage===state.currentStage?'進行中':'未開始'}</td></tr>`).join('')}</tbody></table></article>`;
   return `<div class="simple-view">${current}${progress}${all}${people}${chat}</div>`;
 }
+// 只調整街道外框，讓原有的 ResizeObserver 自行更新地圖大小。
+function addStreetSizeToggle(container) {
+  const frame = container.querySelector('.street-frame');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'street-size';
+  button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg>';
+  // 放大狀態只存在這次掛載的分頁，離開街道後自動還原。
+  function setExpanded(expanded) {
+    const label = expanded ? '還原街道畫面' : '放大街道畫面';
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    button.classList.toggle('expanded', expanded);
+    button.querySelector('path').setAttribute('d', expanded
+      ? 'M4 9h5V4m11 5h-5V4M9 20v-5H4m11 5v-5h5'
+      : 'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5');
+  }
+  setExpanded(false);
+  button.addEventListener('click', () => {
+    setExpanded(!button.classList.contains('expanded'));
+    frame.querySelector('.street-world').focus({preventScroll:true});
+  });
+  frame.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && container.querySelector('.street-overlay').hidden &&
+        frame.querySelector('.street-message').hidden) setExpanded(false);
+  });
+  frame.querySelector('.street-toolbar').append(button);
+}
 // 小鎮右上角的進度提醒：全組進度、你的待辦和下一步，也提醒可以改用簡潔模式。
 function renderStreetProgress(){
   const chapter=document.querySelector('#tasks .hud-chapter');
@@ -420,7 +448,7 @@ function renderStreetProgress(){
   let box=chapter.querySelector('.street-progress');
   if(!box){box=document.createElement('div');box.className='street-progress';chapter.append(box);}
   let saved=null;try{saved=sessionStorage.getItem('ga_progress');}catch{}
-  const open=saved?saved==='open':matchMedia('(min-width: 600px)').matches;
+  const open=saved==='open';
   const {lines,short}=streetProgressLines();
   box.classList.toggle('closed',!open);
   if(!open){box.innerHTML=`<button type="button" data-action="progress-open" aria-label="打開進度提醒">進度・${esc(short)}</button>`;return;}
@@ -487,6 +515,7 @@ function renderTasks(){
       buyMascot:id=>runWork(()=>equipMascot(id)),
       deliver:()=>runWork(deliverTasks),paint:paintPortraits,toast,esc
     });
+    addStreetSizeToggle(el);
   }else street.refresh();
   renderStreetProgress();
 }
