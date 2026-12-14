@@ -1432,5 +1432,14 @@ window.addEventListener('pageshow',event=>{
 });
 // 隨網址更新目前分頁。
 window.addEventListener('hashchange',function(){clearTimeout(answerTimer);render();});
+// 手機切到別的 App 或螢幕關掉時，即時連線會斷，回來後重新讀一次班級，才不會漏掉老師按的分組。
+function catchUpClass(){if(flow.user&&flow.classroom&&document.visibilityState==='visible')scheduleClassRefresh();}
+document.addEventListener('visibilitychange',catchUpClass);
+window.addEventListener('focus',catchUpClass);
+window.addEventListener('online',catchUpClass);
+window.addEventListener('pageshow',event=>{if(event.persisted)catchUpClass();});
+// 停在「等待分組」或「正在分組」時每 5 秒補查一次，即時通知漏掉也能自己跳到分組結果。
+setInterval(()=>{const c=flow.classroom;if(!flow.loaded||!c||document.visibilityState!=='visible')return;
+  if(c.status==='grouping'||(c.status==='collecting'&&(isTeacher()||flow.member?.ready)))catchUpClass();},5000);
 render();
 void restoreFlow().catch(error=>{flow.loaded=true;showFlowError(error);});
