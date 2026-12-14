@@ -474,7 +474,9 @@ function renderTasks(){
     return;
   }
   if(!street){
+    const look = window.Game.get().streetLooks?.[flow.member.id];
     street=window.mountStreet(el,{
+      playerLook:look === 'IMP' ? window.memberAvatar('role-IMP') : null,
       state:()=>({stage:state.currentStage,step:state.step,meetingDone:state.meetingDone,members:members(),
         role:role(state.result.myRoles[0]).name,tasks:state.teamTasks,assignments:state.assignments,mascot:work.group.mascot_form,mascotAccessory:work.group.mascot_accessory}),
       setup:()=>work.seeding?'<p role="status">正在建立任務…</p>':taskSetup(members()),
@@ -652,7 +654,19 @@ function renderAvatar(tab) {
     closeAvatarEditor();
     closeAvatarEditor = null;
   } else if (!editor.hidden && !closeAvatarEditor) {
-    closeAvatarEditor = window.mountAvatarEditor(editor, () => navigate('tasks'));
+    const memberId = flow.member.id;
+    const currentLook = window.Game.get().streetLooks?.[memberId];
+    closeAvatarEditor = window.mountAvatarEditor(editor, choice => {
+      // 穿搭儲存成功後，才在此帳號的本機遊戲資料記住班級成員的街道外觀。
+      if ((choice === 'IMP' || choice === '') && choice !== (currentLook || '')) {
+        const game = window.Game.get();
+        game.streetLooks ??= {};
+        if (choice) game.streetLooks[memberId] = choice;
+        else delete game.streetLooks[memberId];
+        window.Game.save();
+      }
+      navigate('tasks');
+    }, undefined, currentLook);
   }
 }
 let closeChat;
@@ -1330,7 +1344,9 @@ function render() {
   const requested = location.hash.slice(1);
   const tabs = [['quiz','測驗','user'],['group','分組','people'],['chat','聊天','chat'],['tasks','分工','list']];
   const hasGroup = members().length>0;
-  const avatar = hasGroup && (requested==='avatar' || (requested==='tasks' && !window.Game.get().avatarDone));
+  // 首次從分工開啟換裝屋時，班級同步可能比存檔回呼更早完成。
+  const savingLook = document.querySelector('#avatar').getAttribute('aria-busy') === 'true';
+  const avatar = hasGroup && (requested==='avatar' || (requested==='tasks' && (!window.Game.get().avatarDone || savingLook)));
   const tab = isTeacher() ? 'group' : avatar?'avatar':tabs.some(([id])=>id===requested)?requested:requested==='avatar'?'group':'quiz';
   const current = avatar?'tasks':tab;
   activeTab = tab;

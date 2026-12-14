@@ -360,6 +360,11 @@
       return reach(points()) || (api.state().step==='B' && api.state().stage!==null ? reach(actors()) : null);
     }
 
+    // 只替換自己的街道外觀，頭像、移動和交接使用相同的角色圖。
+    function streetAvatar(id) {
+      return id === 'me' && api.playerLook ? api.playerLook : window.memberAvatar(id);
+    }
+
     // 更新 HUD、貨幣和飼料格。
     function hud() {
       const state = api.state(), active = state.stage!==null;
@@ -369,7 +374,7 @@
       el.querySelector('.inventory').innerHTML = '<span class="selected" title="寵物飼料"><i class="feed-icon" aria-hidden="true"></i><span>飼料 '+journey.food+'</span></span>';
       const head = el.querySelector('.hud-player canvas').getContext('2d');
       head.clearRect(0,0,24,24);
-      window.drawAvatar(head,game.get().avatar,12,21);
+      window.drawAvatar(head,streetAvatar('me'),12,21);
     }
 
     // 儲存玩家位置。
@@ -571,7 +576,7 @@
       dialog={text,since:now,filled:false};
       const portrait=message.querySelector('canvas').getContext('2d');
       portrait.clearRect(0,0,16,16);
-      window.drawAvatar(portrait,window.memberAvatar(member.id),8,16);
+      window.drawAvatar(portrait,streetAvatar(member.id),8,16);
       message.querySelector('[data-speaker]').textContent=member.name;
       message.querySelector('[data-line]').textContent='';
       message.hidden=false;
@@ -731,7 +736,7 @@
       const start=handoff.fromX+19;
       const x=start+(handoff.toX-start)*amount;
       const y=handoff.fromY+(ground-handoff.fromY)*amount;
-      window.drawAvatar(ctx,window.memberAvatar(lead.id),x-camera,y,avatarScale,Math.floor(now/150)%2,'right');
+      window.drawAvatar(ctx,streetAvatar(lead.id),x-camera,y,avatarScale,Math.floor(now/150)%2,'right');
       const batonX=elapsed<650 ? handoff.fromX+Math.min(19,elapsed/650*19) : x;
       const batonY=elapsed<650 ? handoff.fromY-12-Math.sin(elapsed/650*Math.PI)*11 : y-10;
       rect(batonX-1,batonY-1,6,4,palette.ink);rect(batonX,batonY,4,2,palette.gold);
@@ -780,7 +785,7 @@
       objects.sort((a,b)=>a.y-b.y);
       for (const point of objects) {
         const bob=finished ? Math.floor((now+point.x*8)/140)%2*4 : 0;
-        if (point.kind==='player') window.drawAvatar(ctx,game.get().avatar,point.x-camera,point.y-bob,avatarScale,moving||finished?Math.floor(now/150)%2:0,direction);
+        if (point.kind==='player') window.drawAvatar(ctx,streetAvatar('me'),point.x-camera,point.y-bob,avatarScale,moving||finished?Math.floor(now/150)%2:0,direction);
         else if (point.kind==='npc') {
           window.drawAvatar(ctx,window.memberAvatar(point.member.id),point.x-camera,point.y-bob,avatarScale,Math.floor(now/150)%2,point.face);
         } else prop({...point,y:point.y-bob});
