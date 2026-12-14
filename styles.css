@@ -336,3 +336,81 @@ header { position:relative; }
 .street-progress-switch { margin-top:var(--s1); min-height:34px; padding:0 var(--s2); border:2px solid var(--wood-dark); background:var(--gold); font-size:13px; font-weight:700; }
 .street-progress.closed { width:auto; padding:0; }
 .street-progress.closed button { min-height:32px; padding:0 var(--s2); border:0; background:none; font-size:13px; font-weight:700; white-space:nowrap; }
+
+/* 暮色校園：學生導覽至少兩項。只在一般頁面啟用，保留遊戲的尺寸和定位。 */
+.app:has(> nav:not([hidden]) > a + a):has(
+  > main > :is(#quiz, #group):not([hidden]),
+  > main > #chat:not([hidden]) .chat-page,
+  > main > #tasks:not([hidden]) .simple-view
+):not(:has(#avatar:not([hidden]), #chat:not([hidden]) #ib-canvas, #tasks:not([hidden]) .street-frame)) {
+  --campus-serif:"PMingLiU","MingLiU","Songti TC","Noto Serif TC","Noto Serif CJK TC",serif;
+  --campus-line:#deceba;
+  --campus-accent:#80411f;
+  background:#fcf9f3;
+  color:#36221b;
+
+  & > header { background:#402318; color:#fff9e9; border-color:#402318; }
+  & > header .account-actions { font-size:14px; }
+  & > header .account-actions button { min-width:44px; padding-inline:5px; }
+  & > header #step { color:#efc483; white-space:nowrap; }
+  & > header h1 { font-family:var(--campus-serif); letter-spacing:1px; }
+  & > header h1::after { content:"✦ TMEMBER"; float:right; font:bold 12px/31px Georgia,serif; color:#f1c786; }
+  & > header :is(.step-hint,.view-switch) { background:#533323; color:#ffeacb; border-color:#835936; border-radius:8px; }
+  & > header :is(.step-hint,.view-switch) button { color:#ffeacb; }
+  & > header .view-switch [aria-pressed="true"] { color:#402318; background:#ffda9f; border-radius:5px; }
+
+  & > nav { background:#382015; border-color:#382015; }
+  & > nav > a { color:#f7e5d0; }
+  & > nav > a > span { font:700 14px/20px var(--campus-serif); white-space:nowrap; letter-spacing:1px; }
+  & > nav > a.active { background:transparent; color:#ffd683; }
+  & > nav > a.active svg { background:#65412c; box-shadow:0 0 0 4px #65412c; border-radius:6px; }
+  & > :is(header,nav) :focus-visible { outline-color:#ffd683; outline-offset:-2px; }
+
+  & :is(#quiz,#group,#chat) :is(.card,.option,.btn-secondary,.btn-primary) {
+    background:white; border:1px solid var(--campus-line); border-radius:10px; box-shadow:none;
+  }
+  & :is(#quiz,#group,#chat) .btn-primary { background:#60341d; border-color:#60341d; color:white; }
+  & :is(#quiz,#group,#chat) :is(.option,.btn-secondary):is(:hover,.selected) {
+    background:#f8ebd5; border-color:var(--campus-accent);
+  }
+  & :is(#quiz,#group) :is(.progress,.bar) { background:#e8dac5; border:0; border-radius:4px; }
+  & :is(#quiz,#group) :is(.progress,.bar) > span { background:#ab642f; }
+  & #quiz .progress { height:5px; margin-bottom:16px; }
+  & #quiz .progress + h2 { font-size:20px; line-height:1.5; margin-bottom:18px; }
+  & #quiz .progress + h2::before, & #group .card:has(> .member) > h2::after {
+    content:""; display:block; pointer-events:none; aspect-ratio:2.8;
+    background:center / cover no-repeat url("assets/dusk.svg"); border-radius:9px; margin:10px 0 16px;
+  }
+  & #quiz .progress + h2::before {
+    background:url("assets/avatar-roles/ri-front.png") center 76% / auto 72% no-repeat,
+               url("assets/dusk.svg") center / cover no-repeat;
+  }
+  & #quiz .option:not(.selected)::before {
+    content:counter(answer, upper-alpha); font:700 15px Georgia,serif; padding:6px 9px;
+    color:var(--campus-accent); background:#f6ead9; border-radius:6px; margin-right:10px;
+  }
+  & #quiz .progress + h2 { text-wrap:balance; }
+  & #quiz .stack { counter-reset:answer; }
+  & #quiz .option { counter-increment:answer; }
+  & #group .member { align-items:center; border-color:#e6dbcd; padding:8px 0; }
+  & #group .member > div { flex:1; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; overflow-wrap:anywhere; }
+  & #group .role-portrait { background:transparent; border-color:transparent; }
+  & :is(#group,#quiz) .tag { background:#f5efe6; color:#634a37; border:0; border-radius:5px; }
+  & :is(#group,#quiz) .tag-strong { background:#f8e3ba; color:#743c19; font-weight:bold; }
+
+  /* 讓一般手機首屏可見送出鍵，短螢幕仍可捲動。 */
+  & #chat .chat-page { height:calc(100dvh - 314px); background:transparent; border:0; }
+  & #chat :is(.chat-head,.chat-compose) { background:transparent; border-color:var(--campus-line); }
+  & #chat .chat-entry > div { border-color:var(--campus-line); }
+  & #chat .chat-mine > div { background:#f2dfbd; }
+  & #chat .chat-entry canvas { border:0; border-radius:6px; background:#f3e8dc; }
+  & #chat .chat-compose input { background:white; border:1px solid var(--campus-line); border-radius:8px; }
+  & #tasks .simple-view {
+    --y-brand:#60341d; --y-soft:#f8ebd5; --y-ink:#36221b; --y-muted:#705f54;
+    --y-line:var(--campus-line); --y-canvas:#fcf9f3; font-family:inherit;
+  }
+  & #tasks .simple-card { border-radius:10px; }
+  & #tasks .simple-card:has(.simple-facts) > h2 {
+    background:#553020; color:#fff9e9; border-radius:8px; padding:14px;
+  }
+}
