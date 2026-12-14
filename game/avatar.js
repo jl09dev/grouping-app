@@ -15072,7 +15072,7 @@
     };
   }
 
-  function mountAvatarEditor(el, onFinish, role) {
+  function mountAvatarEditor(el, onFinish, role, streetLook) {
     const game = window.Game;
     const draft = {...game.get().avatar};
     if(roleLooks[role])draft.role=role;
@@ -15094,12 +15094,16 @@
       }
     }
     portraitLabel.append(portraitSelect);choices.before(portraitLabel);
+    const streetNote = document.createElement('p');
+    streetNote.className = 'muted';
+    streetNote.setAttribute('role','status');
+    choices.before(streetNote);
     const signature=document.createElement('p');signature.className='muted';choices.before(signature);
     const colors=document.createElement('div');colors.className='avatar-color-options';choices.before(colors);
     const balance=document.createElement('p');balance.setAttribute('aria-live','polite');
     choices.before(balance);
 
-    // 試穿其他角色時只更新該角色的草稿，正式存檔仍屬於本人。
+    // 試穿草稿與本人穿搭分開，造型範本不會寫入物品欄。
     function editingAvatar() { return portraitDraft || draft; }
 
     // 重畫分類和部件縮圖。
@@ -15193,16 +15197,23 @@
         preview = edited;
         showChoices();
       } else if (button.hasAttribute('data-finish')) {
+        const choice = portraitSelect.value;
         busy=true;
+        portraitSelect.disabled=true;
+        el.setAttribute('aria-busy','true');
         try {
           await game.setAvatar(draft);
           await game.reward('finishAvatar',null,true).catch(error=>window.dispatchEvent(new CustomEvent('ga:game-error',{detail:error})));
-          if(mounted)onFinish?.();
         } catch(error) {
           if(mounted)choices.querySelector('.avatar-hint').textContent=error.message;
           window.dispatchEvent(new CustomEvent('ga:game-error',{detail:error}));
+          return;
+        } finally {
+          busy=false;
+          portraitSelect.disabled=false;
+          if(mounted)el.removeAttribute('aria-busy');
         }
-        finally {busy=false;}
+        if(mounted)onFinish?.(choice);
       }
     }
 
@@ -15215,6 +15226,11 @@
     // 預覽九種角色不更改本人測驗角色或已儲存穿搭。
     function choosePortrait() {
       const choice = portraitSelect.value;
+      streetNote.hidden = !choice && streetLook !== 'IMP';
+      streetNote.textContent = choice === 'IMP'
+        ? '完成後，這台裝置的街道會使用執行者原版造型。團隊角色不變，試穿部件不會套用。'
+        : choice ? '此造型僅供預覽，完成後會保留原本的街道造型。'
+        : '完成後，街道會恢復使用你的穿搭。';
       const item = itemById.get(choice);
       portraitDraft = item?.lookRole ? withSelectedWardrobeItem(rolePreset(item.lookRole), item)
         : choice ? {...rolePreset(choice)} : null;
@@ -15222,12 +15238,14 @@
       showChoices();
     }
     portraitSelect.addEventListener('change',choosePortrait);
-    showChoices();
+    if (streetLook === 'IMP') portraitSelect.value = streetLook;
+    choosePortrait();
     animation = requestAnimationFrame(animate);
     el.addEventListener('click',choose);
     window.addEventListener('ga:game',sync);
     return () => {
       mounted=false;
+      el.removeAttribute('aria-busy');
       cancelAnimationFrame(animation);
       el.removeEventListener('click',choose);
       window.removeEventListener('ga:game',sync);
