@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 150">
+<defs>
+<path id="s" d="M0-5Q.7-.7 4 0Q.7.7 0 5Q-.7.7-4 0Q-.7-.7 0-5" fill="#ffdd88"/>
+<g id="p">
+<path d="M0 0L-10 0-6-9-9-8-4-18-7-17 0-36 7-17 4-18 9-8 6-9 10 0" />
+<path d="M0 2V-26M0-9L-5-15M0-16L4-21" stroke="#c18644" stroke-width=".7" fill="none"/>
+</g>
+<g id="house">
+<path fill="#dc9153" d="M0 0v-19h36V0z"/>
+<path fill="#733a2e" d="M0 0v-19l11-11 10 11V0"/>
+<path fill="#3f2627" stroke="#f6bb68" stroke-width=".8" d="M-3-17l14-15H28l12 15H21L11-28 1-17Z"/>
+<path fill="#ffe7a1" d="M6-13h3v6H6zm7 0h3v6h-3zm11 0h3v6h-3zm6 0h3v6h-3z"/>
+</g>
+</defs>
+<path fill="#203353" d="M0 0h420v150H0z"/>
+<path fill="#345a80" d="M0 0h246Q183 4 151 26T0 65z"/>
+<path fill="#497397" d="M0 0h153Q97 38 0 44z"/>
+<g fill="none" stroke="#e9b768" stroke-width=".7">
+<path d="M0 16Q70 22 138-13M0 25Q73 27 143-8M0 60C126 44 158 6 220-4M0 67C156 41 166 5 245 0M52 70C245 38 300 8 429 12M41 75C163 63 324 2 429 18"/>
+</g>
+<circle cx="252" cy="38" r="25" fill="#ffe4a0"/>
+<circle cx="252" cy="38" r="30" fill="none" stroke="#f7c368" stroke-width=".65"/>
+<use href="#s" x="21" y="38"/>
+<use href="#s" x="46" y="13"/>
+<use href="#s" x="76" y="35"/>
+<use href="#s" x="99" y="49"/>
+<use href="#s" x="153" y="11"/>
+<use href="#s" x="184" y="38"/>
+<use href="#s" x="213" y="19"/>
+<use href="#s" x="288" y="7"/>
+<use href="#s" x="350" y="31"/>
+<use href="#s" x="392" y="13"/>
+<use href="#s" x="321" y="37"/>
+<use href="#s" x="134" y="34"/>
+<use href="#s" x="296" y="46"/>
+<circle cx="0" cy="0" r=".8" fill="#ffe0a2"/>
+<circle cx="71" cy="13" r=".8" fill="#ffe0a2"/>
+<circle cx="142" cy="52" r=".8" fill="#ffe0a2"/>
+<circle cx="213" cy="53" r=".8" fill="#ffe0a2"/>
+<circle cx="284" cy="16" r=".8" fill="#ffe0a2"/>
+<circle cx="355" cy="5" r=".8" fill="#ffe0a2"/>
+<circle cx="6" cy="20" r=".8" fill="#ffe0a2"/>
+<circle cx="77" cy="61" r=".8" fill="#ffe0a2"/>
+<circle cx="148" cy="0" r=".8" fill="#ffe0a2"/>
+<circle cx="219" cy="29" r=".8" fill="#ffe0a2"/>
+<circle cx="290" cy="20" r=".8" fill="#ffe0a2"/>
+<circle cx="361" cy="37" r=".8" fill="#ffe0a2"/>
+<circle cx="12" cy="16" r=".8" fill="#ffe0a2"/>
+<circle cx="83" cy="21" r=".8" fill="#ffe0a2"/>
+<circle cx="154" cy="52" r=".8" fill="#ffe0a2"/>
+<circle cx="225" cy="45" r=".8" fill="#ffe0a2"/>
+<circle cx="296" cy="0" r=".8" fill="#ffe0a2"/>
+<circle cx="367" cy="45" r=".8" fill="#ffe0a2"/>
+<circle cx="18" cy="52" r=".8" fill="#ffe0a2"/>
+<circle cx="89" cy="21" r=".8" fill="#ffe0a2"/>
+<circle cx="160" cy="16" r=".8" fill="#ffe0a2"/>
+<circle cx="231" cy="37" r=".8" fill="#ffe0a2"/>
+<circle cx="302" cy="20" r=".8" fill="#ffe0a2"/>
+<circle cx="373" cy="29" r=".8" fill="#ffe0a2"/>
+<circle cx="24" cy="0" r=".8" fill="#ffe0a2"/>
+<circle cx="95" cy="61" r=".8" fill="#ffe0a2"/>
+<circle cx="166" cy="20" r=".8" fill="#ffe0a2"/>
+<circle cx="237" cy="5" r=".8" fill="#ffe0a2"/>
+<circle cx="308" cy="16" r=".8" fill="#ffe0a2"/>
+<circle cx="379" cy="53" r=".8" fill="#ffe0a2"/>
+<circle cx="30" cy="52" r=".8" fill="#ffe0a2"/>
+<circle cx="101" cy="13" r=".8" fill="#ffe0a2"/>
+<circle cx="172" cy="0" r=".8" fill="#ffe0a2"/>
+<circle cx="243" cy="13" r=".8" fill="#ffe0a2"/>
+<circle cx="314" cy="52" r=".8" fill="#ffe0a2"/>
+<circle cx="385" cy="53" r=".8" fill="#ffe0a2"/>
+<circle cx="36" cy="16" r=".8" fill="#ffe0a2"/>
+<circle cx="107" cy="5" r=".8" fill="#ffe0a2"/>
+<circle cx="178" cy="20" r=".8" fill="#ffe0a2"/>
+<circle cx="249" cy="61" r=".8" fill="#ffe0a2"/>
+<path fill="#bd7140" d="M0 50Q45 25 95 58T206 62T333 52L420 25V150H0"/>
+<path fill="#814133" d="M0 92Q130 19 212 73T420 36V150H0"/>
+<g fill="#4c2e28">
+<use href="#p" transform="translate(0 80) scale(0.5)"/>
+<use href="#p" transform="translate(21 86) scale(0.62)"/>
+<use href="#p" transform="translate(42 86) scale(0.74)"/>
+<use href="#p" transform="translate(63 81) scale(0.86)"/>
+<use href="#p" transform="translate(84 75) scale(0.5)"/>
+<use href="#p" transform="translate(105 73) scale(0.62)"/>
+<use href="#p" transform="translate(126 78) scale(0.74)"/>
+<use href="#p" transform="translate(147 85) scale(0.86)"/>
+<use href="#p" transform="translate(168 87) scale(0.5)"/>
+<use href="#p" transform="translate(189 83) scale(0.62)"/>
+<use href="#p" transform="translate(210 76) scale(0.74)"/>
+<use href="#p" transform="translate(231 73) scale(0.86)"/>
+<use href="#p" transform="translate(252 76) scale(0.5)"/>
+<use href="#p" transform="translate(273 83) scale(0.62)"/>
+<use href="#p" transform="translate(294 87) scale(0.74)"/>
+<use href="#p" transform="translate(315 85) scale(0.86)"/>
+<use href="#p" transform="translate(336 78) scale(0.5)"/>
+<use href="#p" transform="translate(357 73) scale(0.62)"/>
+<use href="#p" transform="translate(378 75) scale(0.74)"/>
+<use href="#p" transform="translate(399 81) scale(0.86)"/>
+<use href="#p" transform="translate(420 86) scale(0.5)"/>
+<use href="#p" transform="translate(441 86) scale(0.62)"/>
+</g>
+<use href="#house" x="52" y="82"/>
+<use href="#house" x="92" y="75"/>
+<use href="#house" x="278" y="82"/>
+<use href="#house" x="340" y="76"/>
+<path fill="#e5a75b" d="M311 84V32h27v52"/>
+<path fill="#844332" d="M330 84V32h8v52"/>
+<path fill="#402631" stroke="#ffcb72" d="M306 34l18-28 18 28z"/>
+<circle cx="321" cy="44" r="7" fill="#fff2bb"/>
+<path stroke="#522924" fill="none" d="M321 39v5l4 2M324 7V0M316 53v20m6-20v20m6-20v20" stroke-width="2"/>
+<path fill="#57302a" d="M0 62Q113 93 195 87T420 58V150H0"/>
+<path fill="#cc8341" d="M0 121Q111 92 191 99T420 92V150H0"/>
+<path fill="#eab769" d="M0 139Q146 101 292 118T420 119V150H0"/>
+<g fill="#362221">
+<use href="#p" transform="translate(4 119) scale(3)"/>
+<use href="#p" transform="translate(19 119) scale(2)"/>
+<use href="#p" transform="translate(33 119) scale(1.5)"/>
+<use href="#p" transform="translate(47 119) scale(1)"/>
+<use href="#p" transform="translate(382 119) scale(1.4)"/>
+<use href="#p" transform="translate(398 119) scale(2)"/>
+<use href="#p" transform="translate(416 119) scale(3)"/>
+</g>
+<path fill="#683829" d="M0 103Q70 150 193 150H0M420 103Q354 146 278 150H420"/>
+<g stroke="#f7c36c" fill="none">
+<path d="M0 111Q69 148 148 150M420 110Q382 134 320 146M0 118Q48 143 99 150"/>
+</g>
+</svg>

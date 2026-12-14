@@ -336,3 +336,139 @@ header { position:relative; }
 .street-progress-switch { margin-top:var(--s1); min-height:34px; padding:0 var(--s2); border:2px solid var(--wood-dark); background:var(--gold); font-size:13px; font-weight:700; }
 .street-progress.closed { width:auto; padding:0; }
 .street-progress.closed button { min-height:32px; padding:0 var(--s2); border:0; background:none; font-size:13px; font-weight:700; white-space:nowrap; }
+
+/* Temember 共用外觀。遊戲的地圖與畫布仍用原本的尺寸和調色盤。 */
+body { background:#ece9e6; }
+.app {
+  --serif:"PMingLiU","MingLiU","Songti TC","Noto Serif TC","Noto Serif CJK TC",serif;
+  --surface:#fcfaf7;
+  --line:#dfd4c9;
+  --accent:#60341d;
+  --tint:#f8ebd9;
+  --heading:#402318;
+  background:var(--surface);
+}
+.app > header { background:var(--heading); color:#fff9ef; border-color:var(--heading); }
+.app > header #step { color:#efc483; overflow-wrap:anywhere; }
+.app:has(> nav:not([hidden])) #step { white-space:nowrap; }
+.app > header h1 { font-family:var(--serif); letter-spacing:1px; }
+.brand { float:right; margin-top:4px; font:bold 17px/31px Georgia,serif; color:#f1c786; }
+.app:has(#entry:not([hidden]) .login) > header .brand { float:left; margin:4px 14px 0 0; font-size:25px; }
+.app:has(#entry:not([hidden]) .login) > header h1 { font-size:16px; line-height:31px; }
+.app > header :is(.step-hint,.view-switch) { background:#533323; color:#ffeacb; border-color:#835936; border-radius:8px; }
+.app > header :is(.step-hint,.view-switch) button { color:#ffeacb; }
+.app > header .view-switch [aria-pressed="true"] { color:var(--heading); background:#ffda9f; border-radius:5px; }
+.app:not(:has(#tasks:not([hidden]) .street-frame, #avatar:not([hidden]))) > header {
+  & .account-actions { font-size:14px; }
+  & .account-actions:has(#reset:not([hidden])) { font-size:13px; }
+  & .account-actions button { min-width:44px; padding-inline:4px; }
+  & #account { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; }
+  & #nickname { margin-inline-end:4px; }
+  & #step { flex-shrink:0; max-width:35%; }
+  & .step-hint { padding-block:0; text-wrap:pretty; }
+  & .step-hint button, & .view-switch button { min-width:44px; min-height:44px; }
+}
+#notifications-panel { border-color:var(--line); border-radius:8px; }
+.notification-unread { background:var(--tint); }
+.app > nav { background:#382015; border-color:#382015; padding-bottom:env(safe-area-inset-bottom,0px); }
+.app > nav a { color:#f7e5d0; }
+.app > nav a span { font:700 14px/20px var(--serif); white-space:nowrap; letter-spacing:1px; }
+.app > nav a.active { background:transparent; color:#ffd683; }
+.app > nav a.active svg { background:#65412c; box-shadow:0 0 0 4px #65412c; border-radius:6px; }
+.app > :is(header,nav) :focus-visible { outline-color:#ffd683; outline-offset:-2px; }
+#notifications-panel :focus-visible, :is(#entry,#quiz,#group,#chat) :focus-visible { outline-color:var(--accent); }
+#toast { pointer-events:none; color:white; background:var(--heading); border-radius:6px; box-shadow:none; }
+
+.app:has(#chat:not([hidden]) .chat-page) > #toast { bottom:150px; }
+
+/* 登入、班級、測驗、分組、聊天 */
+#entry { --c-text:#39251b; --c-bg:var(--surface); --c-border:var(--line); --c-border-strong:#bca795; padding:0; }
+#entry .login-hero { padding:4px 0; border:0; background:none; }
+#entry .login-steps li { background:white; border-radius:6px; }
+#entry .login-steps strong { background:var(--accent); }
+#entry .login-role, #entry :is(input,select) { border-radius:6px; }
+#entry .login-role[aria-selected="true"] { background:var(--tint); border-color:var(--accent); }
+.app :is(#entry,#quiz,#group,#chat) :is(.card,.option,.btn-secondary,.btn-primary) {
+  background:white; border:1px solid var(--line); border-radius:8px; box-shadow:none;
+}
+.app :is(#entry,#quiz,#group,#chat) .btn-primary:not(.google-signin) { background:var(--accent); border-color:var(--accent); color:white; }
+.app :is(#entry,#quiz,#group,#chat) :is(.option,.btn-secondary):is(:hover,.selected) {
+  background:var(--tint); border-color:var(--accent);
+}
+:is(#quiz,#group) :is(.progress,.bar) { background:#ece2d8; border:0; border-radius:4px; }
+:is(#quiz,#group) :is(.progress,.bar) > span { background:#ab642f; }
+#quiz .progress { height:5px; margin-bottom:16px; }
+#quiz .progress + h2 { font-size:20px; line-height:1.5; margin-bottom:18px; text-wrap:balance; }
+#quiz .progress + h2::before, #group .card:has(> .member) > h2::after {
+  content:""; display:block; pointer-events:none; aspect-ratio:2.8;
+  background:center / cover no-repeat url("assets/dusk.svg"); border-radius:8px; margin:10px 0 16px;
+}
+#quiz .progress + h2::before {
+  background:url("assets/avatar-roles/ri-front.png") center 76% / auto 72% no-repeat,
+             url("assets/dusk.svg") center / cover no-repeat;
+}
+#quiz .stack { counter-reset:answer; }
+#quiz .option { counter-increment:answer; display:flex; align-items:center; padding:12px; gap:12px; }
+#quiz .option::before {
+  content:counter(answer, upper-alpha); font:700 15px/32px Georgia,serif; flex:0 0 32px; text-align:center;
+  color:var(--accent); background:var(--tint); border-radius:5px; position:static; animation:none;
+}
+#quiz .option.selected::before { background:var(--accent); color:white; }
+#group .member { align-items:center; border-color:var(--line); padding:8px 0; }
+#group .member > div { flex:1; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; overflow-wrap:anywhere; }
+#group .role-portrait { background:transparent; border-color:transparent; }
+:is(#group,#quiz) .tag { background:#f5efe6; color:#634a37; border:0; border-radius:5px; }
+:is(#group,#quiz) .tag-strong { background:#f8e3ba; color:#743c19; font-weight:bold; }
+#quiz .role-portrait { border-color:var(--line); background:var(--tint); border-radius:6px; }
+
+/* 破冰卡片的既有行內配色只在此處覆寫。 */
+#chat [data-icebreaker] { padding:0; background:none; border:0; box-shadow:none; }
+#chat .icebreaker-box { background:white !important; border:1px solid var(--line) !important; }
+#ib-badge, #ib-body div:has(> .ib-face) {
+  background:var(--tint) !important; border-color:var(--line) !important; border-radius:5px;
+}
+#ib-body .ib-opt { padding:10px !important; margin-bottom:8px !important; }
+
+/* 讓實際頁首高度決定訊息區的可用空間，短螢幕仍可上下捲動。 */
+.app:has(#chat:not([hidden]) .chat-page) {
+  height:100dvh; min-height:0; display:grid; grid-template-rows:auto minmax(350px,1fr) auto;
+}
+main:has(> #chat:not([hidden]) .chat-page) { padding-block:0; min-height:0; background:var(--surface); }
+#chat, #chat .chat-page { height:100%; min-height:0; }
+#chat .chat-page { background:transparent; border:0; }
+#chat :is(.chat-head,.chat-compose) { background:transparent; border-color:var(--line); border-width:1px; padding:12px 0; }
+#chat .chat-head { display:grid; grid-template-columns:1fr auto; align-items:center; gap:4px; }
+#chat .chat-roster { grid-column:1/-1; font-size:13px; overflow-wrap:anywhere; }
+#chat .icebreaker-replay { grid-area:1/2; margin:0; }
+#chat .chat-log { padding-inline:0; }
+#chat .chat-entry > div { border-color:var(--line); overflow-wrap:anywhere; }
+#chat .chat-mine > div { background:#f2dfbd; }
+#chat .chat-compose input { background:white; border:1px solid #bca795; border-radius:8px; }
+#tasks .simple-view {
+  --y-brand:var(--accent); --y-soft:var(--tint); --y-ink:#36221b; --y-muted:#705f54;
+  --y-line:var(--line); --y-canvas:var(--surface); font-family:inherit;
+}
+#tasks .simple-card { border-radius:8px; }
+#tasks .simple-card:has(.simple-facts) > h2 { background:#553020; color:#fff9e9; border-radius:6px; padding:14px; }
+
+/* 捏人、街道、商店僅調整外框和按鈕色彩，不套用到遊戲機。 */
+#avatar > .card, .street-frame :is(.hud-player,.hud-chapter,.street-toolbar,.street-progress,.street-keys,.street-hint,.street-message),
+.street-overlay:not(.street-module-overlay) > .street-panel, .street-panel:has([data-street="shop-avatar"]) {
+  background-color:var(--surface); box-shadow:0 0 0 2px var(--accent);
+}
+.street-frame .inventory > span { border-color:var(--accent); background:var(--tint); }
+#avatar :is(button,select), .street-frame :is(.street-controls,.street-toolbar,.street-progress) button,
+.street-panel:has([data-street="shop-avatar"]) .btn-secondary {
+  color:var(--heading); background-color:var(--surface); border-color:var(--accent); box-shadow:none;
+}
+#avatar button:is([aria-pressed="true"],.selected,.btn-primary),
+.street-frame .street-controls [data-street="use"], .street-frame .street-progress .street-progress-switch,
+.street-panel:has([data-street="shop-avatar"]) :is(.btn-secondary[aria-pressed="true"],.btn-primary) {
+  background-color:var(--accent); color:white;
+}
+.street-panel:has([data-street="shop-avatar"]) {
+  --paper:var(--surface); --paper-dark:var(--line);
+}
+.street-panel .ga-wear {
+  --c-ink:var(--accent); --c-subtle:var(--tint); --c-border-strong:var(--line);
+}
