@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>小人髮色與整套衣服檢查</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 24px; color: #222; background: #f5f5f5; font: 16px/1.6 system-ui, sans-serif; }
+    h1 { margin: 0 0 8px; font-size: 24px; }
+    p { margin: 8px 0; }
+    .table-scroll { max-width: 100%; overflow-x: auto; border: 1px solid #777; margin-top: 16px; }
+    .table-scroll:focus-visible { outline: 2px solid #222; outline-offset: 4px; }
+    table { border-collapse: collapse; background: #fff; }
+    caption { padding: 12px; text-align: left; font-weight: 700; }
+    th, td { padding: 12px; border: 1px solid #bbb; vertical-align: top; text-align: center; }
+    thead th { background: #eee; font-size: 18px; }
+    figure { margin: 0; }
+    canvas { display: block; width: 512px; height: 512px; image-rendering: pixelated; background: #e5e5e5; }
+    figcaption { padding-top: 8px; font-weight: 700; }
+    #status { min-height: 1.6em; }
+    @media (max-width: 600px) { body { padding: 12px; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>小人髮色與整套衣服檢查</h1>
+    <p>固定使用執行者造型。每列是一組髮色與衣服顏色，三欄依序為正面、左側面、背面。</p>
+    <p>共用 drawAvatar 原圖 128 × 128，以 4 倍顯示為 512 × 512。窄螢幕可在表格內左右捲動，像素不縮小、不模糊。</p>
+    <p id="status" role="status">正在繪製 27 格…</p>
+    <div class="table-scroll" role="region" aria-label="27 格小人造型比較，可左右捲動" tabindex="0">
+      <table>
+        <caption>3 種髮色 × 3 種整套衣服顏色 × 3 個方向＝27 格</caption>
+        <thead><tr><th scope="col">正面</th><th scope="col">側面（左）</th><th scope="col">背面</th></tr></thead>
+        <tbody id="combinations"></tbody>
+      </table>
+    </div>
+    <noscript>請啟用 JavaScript 以顯示造型檢查表。</noscript>
+  </main>
+  <script src="data/items.js"></script>
+  <script src="game/avatar.js"></script>
+  <script>
+    // 只使用既有資料與共用繪圖函式，不載入登入、Store 或 Game 狀態。
+    (function renderAvatarCheck() {
+      const status = document.querySelector('#status');
+      try {
+        const hairIds = ['black', 'brown', 'blonde'];
+        const outfitIds = ['sky', 'lemon', 'mint'];
+        const directions = [
+          { id: 'down', name: '正面' },
+          { id: 'left', name: '側面（左）' },
+          { id: 'up', name: '背面' }
+        ];
+        const rows = document.createDocumentFragment();
+        for (const hairColor of hairIds) {
+          for (const outfitColor of outfitIds) {
+            const avatar = {
+              ...window.DEFAULT_AVATAR,
+              role: 'IMP', outfit: 'outfit-suit', hairColor, outfitColor
+            };
+            const row = document.createElement('tr');
+            for (const direction of directions) {
+              const label = window.HAIR_COLORS[hairColor].name + '髮 / ' +
+                window.OUTFIT_COLORS[outfitColor].name + ' / ' + direction.name;
+              const cell = document.createElement('td');
+              const figure = document.createElement('figure');
+              const canvas = document.createElement('canvas');
+              canvas.width = canvas.height = 128;
+              canvas.setAttribute('role', 'img');
+              canvas.setAttribute('aria-label', label);
+              const ctx = canvas.getContext('2d');
+              ctx.imageSmoothingEnabled = false;
+              // 沿用遊戲既有的原圖預覽參數，靜止顯示，不重畫或另做換色。
+              window.drawAvatar(ctx, avatar, 64, 112, 1, 0, direction.id, true);
+              const caption = document.createElement('figcaption');
+              caption.textContent = label;
+              figure.append(canvas, caption);
+              cell.appendChild(figure);
+              row.appendChild(cell);
+            }
+            rows.appendChild(row);
+          }
+        }
+        document.querySelector('#combinations').appendChild(rows);
+        status.textContent = '已繪製 9 列、27 格。不需登入，不讀寫帳號或遊戲進度。';
+      } catch (error) {
+        status.textContent = '無法完成造型檢查：' + error.message;
+      }
+    })();
+  </script>
+</body>
+</html>
